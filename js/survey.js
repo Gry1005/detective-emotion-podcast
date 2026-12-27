@@ -264,6 +264,7 @@ function renderGate(main, survey, onPass) {
     el('label', { className: 'question single-field' },
       el('span', { className: 'question-text', textContent: '暗号' }),
       el('span', { className: 'field' },
+        ...(survey.passHint ? [el('span', { className: 'pass-hint', textContent: `提示：${survey.passHint}` })] : []),
         el('span', { className: 'note', textContent: `一共 ${survey.passLength} 个字，不用写标点。` }), box, slot)),
     el('div', { className: 'actions' }, el('button', { type: 'submit', textContent: '进入调查' })));
   control.addEventListener('input', () => showError(control, ''));

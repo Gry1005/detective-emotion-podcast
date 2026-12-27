@@ -495,6 +495,13 @@ describe('调查页', () => {
       assert.deepStrictEqual(cells(document), ['月', '亮', '', '', '']);
     });
 
+    it('有提示时显示提示，没有时不显示', async () => {
+      const withHint = await openSurvey(null, { ...locked, passHint: '夜空，失眠' });
+      assert.strictEqual(withHint.document.querySelector('.pass-hint').textContent, '提示：夜空，失眠');
+      const without = await openSurvey(null, locked);
+      assert.strictEqual(without.document.querySelector('.pass-hint'), null);
+    });
+
     it('粘贴整句时去掉标点，多出的字不接受', async () => {
       const { document } = await openSurvey(null, locked);
       const input = document.querySelector('.gate').elements.pass;
