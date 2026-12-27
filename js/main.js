@@ -10,7 +10,7 @@ function renderList(list, episodes) {
     list.replaceWith(el('p', { textContent: '第一期节目正在准备中。' }));
     return;
   }
-  for (const ep of [...episodes].sort((a, b) => b.date.localeCompare(a.date))) {
+  for (const ep of [...episodes].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))) {
     list.append(el('li', {},
       el('a', { href: `episode.html?id=${encodeURIComponent(ep.id)}` },
         el('span', { className: 'number', textContent: ep.id }),
@@ -19,6 +19,20 @@ function renderList(list, episodes) {
           el('span', { textContent: ep.summary })),
         el('time', { dateTime: ep.date, textContent: ep.date }))));
   }
+}
+
+// 一期可以有 B 站视频、音频，或两者都有。
+function renderMedia(ep) {
+  const media = [];
+  if (ep.video) {
+    const id = encodeURIComponent(ep.video);
+    media.push(
+      el('iframe', { className: 'video', title: `${ep.title}（视频）`, allowFullscreen: true,
+        src: `https://player.bilibili.com/player.html?bvid=${id}&autoplay=0` }),
+      el('p', {}, el('a', { href: `https://www.bilibili.com/video/${id}/`, textContent: '在 B 站观看' })));
+  }
+  if (ep.audio) media.push(el('audio', { controls: true, preload: 'metadata', src: ep.audio }));
+  return media.length ? media : [el('p', { className: 'notice', textContent: '本期音频尚未上线。' })];
 }
 
 function renderEpisode(main, episodes, show) {
@@ -39,9 +53,7 @@ function renderEpisode(main, episodes, show) {
         el('h1', { textContent: ep.title }),
         el('p', { textContent: ep.summary }))),
     el('div', { className: 'episode-body' },
-      ep.audio
-        ? el('audio', { controls: true, preload: 'metadata', src: ep.audio })
-        : el('p', { className: 'notice', textContent: '本期音频尚未上线。' }),
+      ...renderMedia(ep),
       ...(ep.notes || []).map((text) => el('p', { textContent: text }))));
 }
 

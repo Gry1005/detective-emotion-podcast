@@ -21,12 +21,13 @@ python -m http.server 8000
      "date": "2026-12-27",
      "summary": "一句话简介",
      "audio": "audio/ep01.mp3",
+     "video": "BV1xx411c7mD",
      "cover": "images/cover.svg",
      "notes": ["每一项是一个段落"]
    }
    ```
 
-3. `audio` 填文件路径（如 `audio/ep01.mp3`）或外部音频链接；留空则显示"音频尚未上线"。
+3. `audio` 填文件路径（如 `audio/ep01.mp3`）或外部音频链接；`video` 填 B 站视频的 BV 号，页面会嵌入 B 站播放器。两项都可以不填，都没有时显示"音频尚未上线"。
 4. 提交并推送到 GitHub。
 
 播客名称和简介在同一文件的 `show` 里修改。

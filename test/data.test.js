@@ -43,6 +43,12 @@ describe('data/episodes.json', () => {
     }
   });
 
+  it('B 站视频只填 BV 号，不重复', () => {
+    const videos = episodes.map((ep) => ep.video).filter((video) => video !== undefined);
+    for (const video of videos) assert.match(video, /^BV[0-9A-Za-z]{10}$/);
+    assertUnique(videos, '视频');
+  });
+
   it('引用的音频和封面存在', () => {
     for (const ep of episodes) {
       for (const file of [ep.audio, ep.cover]) if (file && !isUrl(file)) assertLocalFile(file);

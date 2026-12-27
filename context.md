@@ -7,7 +7,7 @@
 - 网站：https://gry1005.github.io/detective-emotion-podcast/ （已上线，主色波尔多红）
 - 第一个调查：https://gry1005.github.io/detective-emotion-podcast/survey.html ，"你今年玩过最坐牢的情感本"，已开放，写入 Google 表格
 - 听众主要在海外（用户 2026-12-27 确认），继续使用 Google 表格方案
-- 测试：115 项全部通过，本地用 `npm test` 运行，推送后 GitHub Actions 自动运行
+- 测试：119 项全部通过，本地用 `npm test` 运行，推送后 GitHub Actions 自动运行
 - `context.md` 和 `knowledge/` 已提交到公开仓库（用户 2026-12-27 同意），不能写暗号原文或个人信息
 
 - 两个 Best10 调查（已发布，编号 `tuili` 和 `qinggan`）："2026这个推理本真厉害：Boston地区推理本Best10"和"2026周刊问春：Boston地区情感本Best10"。两个调查都要暗号才能进入，由网页核对，不需要改 Apps Script。两个暗号都已设置
@@ -37,7 +37,8 @@
 - [x] 访客输入的暗号写进表格"暗号"一列，用来找出假票（不用改 Apps Script）
 - [ ] 用户：计票前检查"暗号"一列，删掉两个 Best10 里为空或不对的行（加这一列之前收到的除外）
 - [x] 新建 `CLAUDE.md`，写明测试覆盖要求（用户同意推送，已提交到仓库）
-- [ ] 添加第一期节目和音频，测试播放
+- [x] 往年三期节目（2025-12-31 的颁奖，期号 01 到 03）已加入节目单，单集页嵌入 B 站播放器
+- [ ] 用户：打开三期节目，确认 B 站视频能播放
 
 ## 待确认
 

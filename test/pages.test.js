@@ -42,6 +42,13 @@ describe('首页', () => {
     assert.strictEqual(document.querySelector('h1').textContent, '测试播客');
   });
 
+  it('同一天的节目，期号大的排在前面', async () => {
+    const { document } = await open('index.html',
+      withEpisodes(episode('01', '2026-01-01'), episode('02', '2026-01-01')));
+    const links = [...document.querySelectorAll('#episodes a')].map((a) => a.getAttribute('href'));
+    assert.deepStrictEqual(links, ['episode.html?id=02', 'episode.html?id=01']);
+  });
+
   it('列出全部调查，读取失败时保留原有入口', async () => {
     const episodes = withEpisodes();
     const surveys = [{ id: 'a', title: '甲', theme: 'hot' }, { id: 'b', title: '乙', subtitle: '副标题', theme: 'wine' }];
@@ -73,6 +80,23 @@ describe('单集页', () => {
     assert.strictEqual(document.querySelector('audio').getAttribute('src'), 'audio/ep01.mp3');
     assert.match(document.querySelector('main').textContent, /第一段/);
     assert.strictEqual(document.title, '标题01 | 测试播客');
+  });
+
+  it('有 B 站视频时显示播放器和链接，不提示音频未上线', async () => {
+    const { document } = await open('episode.html?id=01',
+      withEpisodes(episode('01', '2026-01-01', { video: 'BV1xx411c7mD' })));
+    assert.strictEqual(document.querySelector('iframe').getAttribute('src'),
+      'https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&autoplay=0');
+    assert.ok(document.querySelector('a[href="https://www.bilibili.com/video/BV1xx411c7mD/"]'));
+    assert.strictEqual(document.querySelector('audio'), null);
+    assert.doesNotMatch(document.querySelector('main').textContent, /尚未上线/);
+  });
+
+  it('视频和音频都有时都显示', async () => {
+    const { document } = await open('episode.html?id=01',
+      withEpisodes(episode('01', '2026-01-01', { video: 'BV1xx411c7mD', audio: 'audio/ep01.mp3' })));
+    assert.ok(document.querySelector('iframe'));
+    assert.ok(document.querySelector('audio'));
   });
 
   it('没有音频时显示提示', async () => {

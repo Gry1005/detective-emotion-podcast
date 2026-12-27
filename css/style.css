@@ -72,6 +72,7 @@ time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .episode-head h1 { margin: .75rem 0 1rem; font-size: clamp(2rem, 6vw, 5.5rem); }
 .episode-body { display: grid; gap: 1.25rem; max-width: 46rem; padding: clamp(2rem, 5vw, 4rem) var(--gutter); box-sizing: content-box; }
 audio { width: 100%; }
+.video { width: 100%; aspect-ratio: 16 / 9; border: 0; }
 .notice { padding: 1.1rem 1.4rem; background: var(--soft); font-weight: 700; }
 main > .notice { margin: 2rem var(--gutter); }
 
