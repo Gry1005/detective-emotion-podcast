@@ -4,25 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>侦探与情感播客</title>
-<meta name="description" content="一档关于侦探故事与情感的播客。">
+<meta name="description" content="一档聊剧本杀、推理与情感的播客。">
 <link rel="icon" href="images/cover.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="hero wrap">
-  <img src="images/cover.svg" alt="播客封面" width="220" height="220">
-  <div>
-    <h1 id="show-title">侦探与情感播客</h1>
-    <p id="show-intro"></p>
-    <p class="survey-link"><a href="survey.html">参与听众调查</a></p>
-  </div>
+<header class="hero">
+<nav class="bar" aria-label="主导航">
+  <a class="brand" href="./">侦探与情感播客</a>
+  <a href="./#list">节目</a>
+  <a href="survey.html">调查</a>
+</nav>
+  <h1 id="show-title">侦探与情感播客</h1>
+  <p id="show-intro" class="lead"></p>
+  <canvas id="faces" role="img" aria-label="两张由像素点组成的侧脸面对面，靠近的地方由蓝变橙"></canvas>
 </header>
-<main class="wrap">
-  <h2>全部节目</h2>
-  <ol id="episodes" class="episodes"></ol>
-  <noscript>请启用 JavaScript 以查看节目列表。</noscript>
+<main>
+  <a class="callout" href="survey.html">
+    <span>听众调查正在进行</span>
+    <strong id="survey-title">你今年玩过最坐牢的情感本</strong>
+    <span class="go">说说你的</span>
+  </a>
+  <section id="list" class="list">
+    <h2>全部节目</h2>
+    <ol id="episodes" class="episodes"></ol>
+    <noscript>请启用 JavaScript 以查看节目列表。</noscript>
+  </section>
 </main>
-<footer class="wrap"><p id="show-footer"></p></footer>
+<footer><p id="show-footer"></p></footer>
 <script src="js/main.js"></script>
+<script src="js/faces.js"></script>
 </body>
 </html>

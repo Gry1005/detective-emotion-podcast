@@ -5,22 +5,154 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function renderQuestion(q) {
-  if (q.type === 'text') {
-    return el('label', { className: 'question' },
-      el('span', { className: 'question-text', textContent: q.text }),
-      el('textarea', { name: q.id, rows: 4, maxLength: 1000, required: Boolean(q.required) }));
+const definitions = new WeakMap(); // 输入框 -> 它在 survey.json 中的定义
+let errorCount = 0;
+
+// 文字输入框和它的错误提示。type 为 text 时是多行。
+function textControl(field) {
+  const limit = field.max || (field.type === 'text' ? 1000 : 100);
+  const props = { name: field.id, maxLength: limit, autocomplete: 'off' };
+  const control = field.type === 'text'
+    ? el('textarea', { ...props, rows: 4 })
+    : el('input', { ...props, type: 'text' });
+  definitions.set(control, field);
+  if (field.required) control.setAttribute('aria-required', 'true');
+  return [control, errorSlot(control)];
+}
+
+function errorSlot(control) {
+  const slot = el('span', { className: 'error', id: `error-${errorCount += 1}` });
+  control.setAttribute('aria-describedby', slot.id);
+  return slot;
+}
+
+function showError(control, message) {
+  document.getElementById(control.getAttribute('aria-describedby')).textContent = message;
+  if (message) control.setAttribute('aria-invalid', 'true');
+  else control.removeAttribute('aria-invalid');
+}
+
+// 有问题时返回提示文字，没有问题时返回空字符串。
+function checkText(value, field) {
+  const text = value.trim();
+  if (!text) return field.required ? `请填写${field.text}` : '';
+  if (!/[\p{L}\p{N}]/u.test(text)) return `${field.text}不能只有符号或表情`;
+  if (field.min && [...text].length < field.min) return `${field.text}至少写 ${field.min} 个字`;
+  if (field.max && text.length > field.max) return `${field.text}最多 ${field.max} 个字`;
+  if (/(^|\D)1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/.test(text) || /[\w.+-]+@[\w-]+\.[\w.]+/.test(text)) {
+    return '请不要填写手机号或邮箱';
   }
-  const multiple = q.type === 'multiple';
+  return '';
+}
+
+// 检查整张表单，在每一处问题旁显示提示，返回有问题的输入框。
+function validate(form, questions) {
+  const invalid = [];
+  const report = (control, message) => {
+    showError(control, message);
+    if (message) invalid.push(control);
+  };
+  for (const control of form.querySelectorAll('input[type="text"], textarea')) {
+    report(control, checkText(control.value, definitions.get(control)));
+  }
+  for (const q of questions) {
+    if (q.type === 'single' && q.required) {
+      const options = [...form.querySelectorAll(`[name="${q.id}"]`)];
+      report(options[0], options.some((option) => option.checked) ? '' : '请选择一项');
+    }
+    if (q.uniqueBy) {
+      const seen = new Set();
+      for (const control of form.querySelectorAll(`[name="${q.uniqueBy}"]`)) {
+        const key = control.value.replace(/[\s《》]/g, '').toLowerCase();
+        if (key && seen.has(key) && !invalid.includes(control)) {
+          report(control, `这个${definitions.get(control).text}已经写过了`);
+        }
+        seen.add(key);
+      }
+    }
+  }
+  return invalid.sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+}
+
+function hint(field) {
+  if (field.min) return `${field.text}（${field.min} 到 ${field.max} 字）`;
+  return field.text;
+}
+
+// 可重复填写的一组栏目，例如"剧本名 + 角色 + 理由"，最多 q.max 组。
+function renderGroup(q, bars) {
+  const items = el('div');
+  const add = el('button', { type: 'button', className: 'secondary add', textContent: `再加一${q.itemName}` });
+
+  function refresh() {
+    [...items.children].forEach((item, i) => {
+      item.querySelector('legend').textContent = `第 ${i + 1} ${q.itemName}`;
+      item.querySelector('.remove').hidden = items.children.length === 1;
+    });
+    add.hidden = items.children.length >= q.max;
+    [...bars.children].forEach((bar, i) => bar.classList.toggle('shut', i < items.children.length));
+  }
+
+  function addItem() {
+    if (items.children.length >= q.max) return null;
+    const remove = el('button', { type: 'button', className: 'secondary remove', textContent: '删除' });
+    const item = el('fieldset', { className: 'question group-item' },
+      el('legend', { className: 'question-text' }),
+      ...q.fields.map((field) => el('label', { className: 'field' }, hint(field), ...textControl(field))),
+      remove);
+    remove.addEventListener('click', () => {
+      item.remove();
+      refresh();
+      add.focus();
+    });
+    items.append(item);
+    refresh();
+    return item;
+  }
+
+  add.addEventListener('click', () => {
+    const item = addItem();
+    if (item) item.querySelector('input, textarea').focus();
+  });
+  // 每填一组，页首就落下一根栏杆。
+  bars.replaceChildren(...Array.from({ length: q.max }, () => el('i')));
+  addItem();
+  return el('div', {}, items, add);
+}
+
+// 返回 { 列名: 答案 }。没填的组也会列出，这样表格的列始终齐全、顺序固定。
+function collectAnswers(questions, data) {
+  const answers = {};
+  for (const q of questions) {
+    if (q.type !== 'group') {
+      answers[q.text] = data.getAll(q.id).map((value) => value.trim()).join('、');
+      continue;
+    }
+    for (let i = 0; i < q.max; i += 1) {
+      for (const field of q.fields) {
+        answers[`${field.text} ${i + 1}`] = (data.getAll(field.id)[i] || '').trim();
+      }
+    }
+  }
+  return answers;
+}
+
+function renderQuestion(q, bars) {
+  if (q.type === 'group') return renderGroup(q, bars);
+  if (q.type === 'text' || q.type === 'short') {
+    return el('label', { className: 'question single-field' },
+      el('span', { className: 'question-text', textContent: hint(q) }),
+      el('span', { className: 'field' }, ...textControl(q)));
+  }
+  const options = q.options.map((option) => el('input', {
+    type: q.type === 'multiple' ? 'checkbox' : 'radio',
+    name: q.id,
+    value: option,
+  }));
   return el('fieldset', { className: 'question' },
     el('legend', { className: 'question-text', textContent: q.text + (q.required ? '（必答）' : '') }),
-    ...q.options.map((option) => el('label', { className: 'option' },
-      el('input', {
-        type: multiple ? 'checkbox' : 'radio',
-        name: q.id,
-        value: option,
-        required: !multiple && Boolean(q.required),
-      }), option)));
+    ...options.map((input) => el('label', { className: 'option' }, input, input.value)),
+    errorSlot(options[0]));
 }
 
 async function init() {
@@ -41,8 +173,15 @@ async function init() {
   const button = el('button', { type: 'submit', textContent: '提交' });
   // 真人看不到这个字段；被填写时，接收端会当作机器人忽略。
   const trap = el('input', { name: 'website', tabIndex: -1, autocomplete: 'off', hidden: true });
-  const form = el('form', {}, ...survey.questions.map(renderQuestion), trap, button, status);
-  main.append(el('h1', { textContent: survey.title }), el('p', { textContent: survey.intro }), form);
+  const bars = el('div', { className: 'cell' });
+  bars.setAttribute('aria-hidden', 'true');
+  const form = el('form', { noValidate: true }, ...survey.questions.map((q) => renderQuestion(q, bars)), trap,
+    el('div', { className: 'actions' }, button), status);
+  document.title = `${survey.title} | 侦探与情感播客`;
+  main.append(
+    el('header', { className: 'survey-head' },
+      el('div', {}, el('h1', { textContent: survey.title }), el('p', { textContent: survey.intro })), bars),
+    form);
 
   if (!survey.endpoint) {
     button.disabled = true;
@@ -50,11 +189,27 @@ async function init() {
     return;
   }
 
+  // 修改后先清除旧提示，离开输入框时再检查已填的内容。
+  form.addEventListener('input', ({ target }) => {
+    const first = target.type === 'radio' ? form.querySelector(`[name="${target.name}"]`) : target;
+    if (first.hasAttribute('aria-describedby')) showError(first, '');
+  });
+  form.addEventListener('focusout', ({ target }) => {
+    const field = definitions.get(target);
+    if (field && target.value.trim()) showError(target, checkText(target.value, field));
+  });
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (button.disabled) return;
+    const invalid = validate(form, survey.questions);
+    if (invalid.length) {
+      status.textContent = `有 ${invalid.length} 处需要修改，请看红色提示。`;
+      invalid[0].focus();
+      return;
+    }
     const data = new FormData(form);
-    const answers = {};
-    for (const q of survey.questions) answers[q.text] = data.getAll(q.id).join('、');
+    const answers = collectAnswers(survey.questions, data);
     button.disabled = true;
     status.textContent = '正在提交…';
     try {
@@ -67,7 +222,9 @@ async function init() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const result = await res.json();
       if (!result.ok) throw new Error(result.error);
-      form.replaceWith(el('p', { className: 'notice', textContent: '已收到，谢谢你的回答！' }));
+      const thanks = el('p', { className: 'thanks', tabIndex: -1, textContent: '已收到，谢谢你的回答！' });
+      form.replaceWith(thanks);
+      thanks.focus();
     } catch (err) {
       console.error(err);
       button.disabled = false;

@@ -15,6 +15,7 @@ async function open(url, fetch) {
   });
   window.console.error = () => {};
   window.fetch = fetch;
+  window.HTMLCanvasElement.prototype.getContext = () => null; // 模拟浏览器没有画布
   for (const script of window.document.querySelectorAll('script[src]')) {
     window.eval(read(script.getAttribute('src')));
   }
@@ -34,6 +35,17 @@ describe('首页', () => {
     assert.deepStrictEqual(links, ['episode.html?id=02', 'episode.html?id=01']);
     assert.strictEqual(document.querySelector('h1').textContent, '测试播客');
     assert.ok(document.querySelector('a[href="survey.html"]'));
+  });
+
+  it('调查入口显示当前调查的标题，读取失败时保留原文', async () => {
+    const episodes = withEpisodes();
+    const ok = await open('index.html', async (url) => (url === 'data/survey.json' ? json({ title: '新调查' }) : episodes()));
+    assert.strictEqual(ok.document.getElementById('survey-title').textContent, '新调查');
+    const failed = await open('index.html', async (url) => {
+      if (url === 'data/survey.json') throw new Error('offline');
+      return episodes();
+    });
+    assert.notStrictEqual(failed.document.getElementById('survey-title').textContent, '');
   });
 
   it('没有节目时显示提示', async () => {
@@ -158,6 +170,146 @@ describe('调查页', () => {
       await settle();
       assert.match(document.querySelector('main').textContent, /已收到/);
     }
+  });
+
+  describe('可重复的题组', () => {
+    const grouped = {
+      ...survey,
+      questions: [{
+        id: 'g', type: 'group', itemName: '个本', max: 5,
+        uniqueBy: 'name',
+        fields: [
+          { id: 'name', type: 'short', required: true, max: 50, text: '剧本名' },
+          { id: 'why', type: 'text', required: true, text: '理由' },
+        ],
+      }],
+    };
+    const button = (form, text) => [...form.querySelectorAll('button')].find((b) => b.textContent === text);
+    const inputs = (form, name) => [...form.querySelectorAll(`[name="${name}"]`)];
+
+    it('最多填写 5 组，只有一组时不能删除', async () => {
+      const { form } = await openSurvey(null, grouped);
+      assert.strictEqual(form.querySelector('.remove').hidden, true);
+      const add = button(form, '再加一个本');
+      for (let i = 0; i < 4; i += 1) add.click();
+      assert.strictEqual(inputs(form, 'name').length, 5);
+      assert.strictEqual(add.hidden, true);
+      form.querySelector('.remove').click();
+      assert.strictEqual(add.hidden, false);
+      assert.deepStrictEqual([...form.querySelectorAll('legend')].map((l) => l.textContent),
+        ['第 1 个本', '第 2 个本', '第 3 个本', '第 4 个本']);
+    });
+
+    it('删除中间一组后，其余答案仍然对应，且列始终齐全', async () => {
+      const { form, posts } = await openSurvey(async () => json({ ok: true }), grouped);
+      const add = button(form, '再加一个本');
+      add.click();
+      add.click();
+      inputs(form, 'name').forEach((input, i) => { input.value = `本${i}`; });
+      inputs(form, 'why').forEach((input, i) => { input.value = `因${i}`; });
+      form.querySelectorAll('.remove')[1].click();
+      form.requestSubmit();
+      await settle();
+      assert.deepStrictEqual(Object.entries(JSON.parse(posts[0].body).answers), [
+        ['剧本名 1', '本0'], ['理由 1', '因0'], ['剧本名 2', '本2'], ['理由 2', '因2'],
+        ['剧本名 3', ''], ['理由 3', ''], ['剧本名 4', ''], ['理由 4', ''], ['剧本名 5', ''], ['理由 5', ''],
+      ]);
+    });
+
+    it('有一栏没填时不提交', async () => {
+      const { form, posts } = await openSurvey(async () => json({ ok: true }), grouped);
+      inputs(form, 'name')[0].value = '本';
+      form.requestSubmit();
+      await settle();
+      assert.strictEqual(posts.length, 0);
+    });
+  });
+
+  describe('正式问卷的输入检查', () => {
+    const real = { ...JSON.parse(read('data/survey.json')), endpoint: 'https://example.test/submit' };
+    const valid = { nickname: '小明', script: '某某本', role: '女一', reason: '全程没有我的剧情' };
+
+    async function submitWith(changes) {
+      const page = await openSurvey(async () => json({ ok: true }), real);
+      for (const [name, value] of Object.entries({ ...valid, ...changes })) {
+        page.form.querySelector(`[name="${name}"]`).value = value;
+      }
+      page.form.requestSubmit();
+      await settle();
+      page.errors = [...page.form.querySelectorAll('.error')].map((e) => e.textContent).filter(Boolean);
+      return page;
+    }
+
+    it('正确的内容去掉首尾空格后提交', async () => {
+      const { posts } = await submitWith({ nickname: '  小明 ', script: ' 某某本 ' });
+      const { answers } = JSON.parse(posts[0].body);
+      assert.deepStrictEqual(Object.entries(answers).slice(0, 4),
+        [['昵称', '小明'], ['剧本名 1', '某某本'], ['角色 1', '女一'], ['理由 1', '全程没有我的剧情']]);
+      assert.strictEqual(Object.keys(answers).length, 16);
+    });
+
+    const cases = [
+      ['昵称为空', { nickname: '' }, '请填写昵称'],
+      ['剧本名只有空格', { script: '   ' }, '请填写剧本名'],
+      ['角色为空', { role: '' }, '请填写角色'],
+      ['理由为空', { reason: '' }, '请填写理由'],
+      ['只有符号', { script: '？？？' }, '剧本名不能只有符号或表情'],
+      ['只有表情', { nickname: '😂😂' }, '昵称不能只有符号或表情'],
+      ['理由太短', { reason: '无聊' }, '理由至少写 5 个字'],
+      ['昵称太长', { nickname: '字'.repeat(21) }, '昵称最多 20 个字'],
+      ['理由太长', { reason: '字'.repeat(501) }, '理由最多 500 个字'],
+      ['含手机号', { reason: '联系我13800138000吧' }, '请不要填写手机号或邮箱'],
+      ['含带分隔的手机号', { reason: '联系我 138-0013-8000 吧' }, '请不要填写手机号或邮箱'],
+      ['含邮箱', { nickname: 'a@example.com' }, '请不要填写手机号或邮箱'],
+    ];
+    for (const [name, changes, message] of cases) {
+      it(`${name}时提示并阻止提交`, async () => {
+        const { posts, errors, document } = await submitWith(changes);
+        assert.strictEqual(posts.length, 0);
+        assert.deepStrictEqual(errors, [message]);
+        assert.strictEqual(document.activeElement.name, Object.keys(changes)[0]);
+        assert.strictEqual(document.activeElement.getAttribute('aria-invalid'), 'true');
+      });
+    }
+
+    it('刚好达到字数上下限时可以提交', async () => {
+      for (const reason of ['一二三四五', '字'.repeat(500)]) {
+        const { posts } = await submitWith({ nickname: '字'.repeat(20), reason });
+        assert.strictEqual(posts.length, 1);
+      }
+    });
+
+    it('全部为空时逐项提示，并定位到第一处', async () => {
+      const { errors, document, form } = await submitWith({ nickname: '', script: '', role: '', reason: '' });
+      assert.strictEqual(errors.length, 4);
+      assert.strictEqual(document.activeElement.name, 'nickname');
+      assert.match(form.querySelector('.status').textContent, /有 4 处/);
+    });
+
+    it('修改后清除提示，并可以提交', async () => {
+      const { form, posts, document } = await submitWith({ nickname: '' });
+      const input = form.elements.nickname;
+      input.value = '小红';
+      input.dispatchEvent(new document.defaultView.Event('input', { bubbles: true }));
+      assert.strictEqual(input.hasAttribute('aria-invalid'), false);
+      form.requestSubmit();
+      await settle();
+      assert.strictEqual(posts.length, 1);
+    });
+
+    it('同一个本不能写两次，忽略书名号和空格', async () => {
+      const { form, posts, document } = await openSurvey(async () => json({ ok: true }), real);
+      form.querySelector('.add').click();
+      form.elements.nickname.value = '小明';
+      form.querySelectorAll('[name="script"]').forEach((c, i) => { c.value = ['某某本', '《某某 本》'][i]; });
+      form.querySelectorAll('[name="role"]').forEach((c) => { c.value = '女一'; });
+      form.querySelectorAll('[name="reason"]').forEach((c) => { c.value = '全程没有我的剧情'; });
+      form.requestSubmit();
+      await settle();
+      assert.strictEqual(posts.length, 0);
+      assert.strictEqual(document.activeElement, form.querySelectorAll('[name="script"]')[1]);
+      assert.match(form.textContent, /已经写过了/);
+    });
   });
 
   it('没有接收地址时不能提交', async () => {

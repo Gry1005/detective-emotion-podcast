@@ -25,22 +25,37 @@ function renderEpisode(main, episodes, show) {
   const id = new URLSearchParams(location.search).get('id');
   const ep = episodes.find((item) => item.id === id);
   if (!ep) {
-    main.append(el('h1', { textContent: '没有找到这期节目' }),
-      el('p', { textContent: '链接可能有误，请从全部节目中选择。' }));
+    main.append(el('div', { className: 'episode-body' },
+      el('h1', { textContent: '没有找到这期节目' }),
+      el('p', { textContent: '链接可能有误，请从全部节目中选择。' })));
     return;
   }
   document.title = `${ep.title} | ${show.title}`;
   main.append(
     el('header', { className: 'episode-head' },
-      el('img', { src: ep.cover || 'images/cover.svg', alt: '', width: 140, height: 140 }),
+      el('img', { src: ep.cover || 'images/cover.svg', alt: '', width: 400, height: 400 }),
       el('div', {},
         el('time', { dateTime: ep.date, textContent: `第 ${ep.id} 期，${ep.date}` }),
         el('h1', { textContent: ep.title }),
         el('p', { textContent: ep.summary }))),
-    ep.audio
-      ? el('audio', { controls: true, preload: 'metadata', src: ep.audio })
-      : el('p', { className: 'notice', textContent: '本期音频尚未上线。' }),
-    ...(ep.notes || []).map((text) => el('p', { textContent: text })));
+    el('div', { className: 'episode-body' },
+      ep.audio
+        ? el('audio', { controls: true, preload: 'metadata', src: ep.audio })
+        : el('p', { className: 'notice', textContent: '本期音频尚未上线。' }),
+      ...(ep.notes || []).map((text) => el('p', { textContent: text }))));
+}
+
+// 首页的调查入口显示当前调查的标题；读取失败时保留网页里原有的文字。
+async function showSurveyTitle() {
+  const target = document.getElementById('survey-title');
+  if (!target) return;
+  try {
+    const res = await fetch('data/survey.json');
+    const { title } = await res.json();
+    if (title) target.textContent = title;
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 async function init() {
@@ -67,3 +82,4 @@ async function init() {
 }
 
 init();
+showSurveyTitle();

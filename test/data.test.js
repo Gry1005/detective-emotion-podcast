@@ -59,19 +59,48 @@ describe('data/survey.json', () => {
   });
 
   it('题目编号和题目文字不重复', () => {
-    assertUnique(survey.questions.map((q) => q.id), '题目编号');
-    assertUnique(survey.questions.map((q) => q.text), '题目文字');
+    const all = survey.questions.flatMap((q) => (q.type === 'group' ? q.fields : [q]));
+    assertUnique(all.map((q) => q.id), '题目编号');
+    assertUnique(all.map((q) => q.text), '题目文字');
+  });
+
+  it('字数限制合理，防重复的栏目存在', () => {
+    for (const q of survey.questions) {
+      for (const field of q.fields || [q]) {
+        if (field.min !== undefined) assert.ok(field.min >= 1 && field.max >= field.min, `字数限制有误：${field.text}`);
+        if (field.max !== undefined) assert.ok(Number.isInteger(field.max) && field.max > 0);
+      }
+      if (q.uniqueBy) assert.ok(q.fields.some((field) => field.id === q.uniqueBy), 'uniqueBy 不是已有的栏目');
+    }
+  });
+
+  it('全部填满也不超过接收脚本的大小上限', () => {
+    const longest = (field) => field.text.length + (field.max || 1000) * 2 + 20;
+    const total = survey.questions.reduce((sum, q) => sum + (q.type === 'group'
+      ? q.max * q.fields.reduce((n, field) => n + longest(field), 0)
+      : longest(q)), 0);
+    assert.ok(total < 20000, `最长约 ${total} 字符`);
   });
 
   it('题型和选项有效', () => {
     assert.ok(survey.questions.length > 0);
     for (const q of survey.questions) {
+      if (q.type === 'group') {
+        assert.ok(isText(q.itemName), '可重复题组缺少 itemName');
+        assert.ok(Number.isInteger(q.max) && q.max >= 1, '题组的 max 应为正整数');
+        assert.ok(q.max * q.fields.length < 60, '题组的列数超过接收脚本的上限');
+        for (const field of q.fields) {
+          assert.ok(isText(field.id) && isText(field.text) && field.id !== 'website');
+          assert.ok(['short', 'text'].includes(field.type), `未知栏目类型：${field.type}`);
+        }
+        continue;
+      }
       assert.ok(isText(q.id) && isText(q.text), '题目缺少 id 或 text');
       assert.notStrictEqual(q.id, 'website', 'website 是防机器人字段，不能用作题目编号');
-      assert.ok(['single', 'multiple', 'text'].includes(q.type), `未知题型：${q.type}`);
+      assert.ok(['single', 'multiple', 'short', 'text'].includes(q.type), `未知题型：${q.type}`);
       // 网页目前只对单选和文字题检查必答。
       if (q.type === 'multiple') assert.ok(!q.required, `多选题不支持必答：${q.text}`);
-      if (q.type !== 'text') {
+      if (['single', 'multiple'].includes(q.type)) {
         assert.ok(Array.isArray(q.options) && q.options.length >= 2, `选项不足：${q.text}`);
         assertUnique(q.options, '选项');
       }
