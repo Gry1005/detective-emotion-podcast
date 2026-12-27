@@ -56,18 +56,21 @@
       "motif": "podium",
       "title": "2026\u200b这个推理本\u200b真厉害",
       "subtitle": "Boston地区推理本Best10",
-      "intro": "按喜欢程度从第 1 名写起，最多 5 个。推荐理由请不要剧透，昵称随便起，不要填写真实姓名或联系方式。",
+      "intro": "亲爱的朋友，\n您好！您已被选为“2026这个推理本真厉害！”Boston地区推理本年度Best10评奖评审。",
       "questions": [
         {
           "id": "nickname",
           "type": "short",
           "required": true,
           "max": 20,
-          "text": "昵称"
+          "text": "昵称",
+          "note": "您希望使用的花名，用于颁奖最后的cast致谢。"
         },
         {
-          "id": "ranking",
+          "id": "top",
           "type": "group",
+          "title": "年度Top5推理本",
+          "note": "1到5个，您认为的年度top5推理本，排名分先后。（第一名5分，第二名4分...第五名1分）",
           "itemName": "名",
           "addText": "再加一个本",
           "max": 5,
@@ -86,11 +89,59 @@
               "required": true,
               "min": 5,
               "max": 500,
-              "text": "推荐理由"
+              "text": "理由",
+              "column": "推荐理由"
             }
           ]
+        },
+        {
+          "id": "worst",
+          "type": "group",
+          "title": "金牢奖候选",
+          "note": "1到3个，年度最烂推理本——金牢奖候选，排名分先后。",
+          "itemName": "名",
+          "addText": "再加一个本",
+          "max": 3,
+          "uniqueBy": "worstScript",
+          "fields": [
+            {
+              "id": "worstScript",
+              "type": "short",
+              "required": true,
+              "max": 50,
+              "text": "剧本名",
+              "column": "金牢奖"
+            },
+            {
+              "id": "worstReason",
+              "type": "text",
+              "required": true,
+              "min": 5,
+              "max": 500,
+              "text": "理由",
+              "column": "金牢奖理由"
+            }
+          ]
+        },
+        {
+          "id": "mentions",
+          "type": "text",
+          "max": 1000,
+          "text": "特别提名",
+          "column": "推理本特别提名",
+          "note": "任意个，总体质量没能进入前五，但值得提起的，特别提名推理本。每行写一个。",
+          "lineMax": 50
+        },
+        {
+          "id": "comment",
+          "type": "text",
+          "max": 2000,
+          "text": "评论",
+          "column": "推理本评论",
+          "note": "可以附上，您的任何针对本或推理或anything的评论。"
         }
-      ]
+      ],
+      "closing": "祝您假期愉快，新年快乐！"
     },
     {
       "id": "qinggan",

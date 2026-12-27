@@ -36,11 +36,28 @@ function showError(control, message) {
 function checkText(value, field) {
   const text = value.trim();
   if (!text) return field.required ? `请填写${field.text}` : '';
-  if (!/[\p{L}\p{N}]/u.test(text)) return `${field.text}不能只有符号或表情`;
+  if (field.required && !/[\p{L}\p{N}]/u.test(text)) return `${field.text}不能只有符号或表情`;
   if (field.min && [...text].length < field.min) return `${field.text}至少写 ${field.min} 个字`;
   if (field.max && text.length > field.max) return `${field.text}最多 ${field.max} 个字`;
   if (/(^|\D)1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/.test(text) || /[\w.+-]+@[\w-]+\.[\w.]+/.test(text)) {
     return '请不要填写手机号或邮箱';
+  }
+  return '';
+}
+
+// 比较剧本名时忽略空格、书名号和大小写。
+function scriptKey(name) {
+  return name.replace(/[\s《》]/g, '').toLowerCase();
+}
+
+// 检查每行写一个本的输入框。seen 是前面各题已经写过的本。
+function checkLines(value, field, seen) {
+  for (const line of value.split('\n').map((text) => text.trim()).filter(Boolean)) {
+    if (!/[\p{L}\p{N}]/u.test(line)) return `“${line}”不像剧本名`;
+    if (line.length > field.lineMax) return `请每行只写一个本，每行最多 ${field.lineMax} 个字`;
+    const key = scriptKey(line);
+    if (seen.has(key)) return `“${line}”已经写过了`;
+    seen.add(key);
   }
   return '';
 }
@@ -55,15 +72,19 @@ function validate(form, questions) {
   for (const control of form.querySelectorAll('input[type="text"], textarea')) {
     report(control, checkText(control.value, definitions.get(control)));
   }
+  const seen = new Set(); // 同一份答卷的各个题组之间也不能重复
   for (const q of questions) {
     if (q.type === 'single' && q.required) {
       const options = [...form.querySelectorAll(`[name="${q.id}"]`)];
       report(options[0], options.some((option) => option.checked) ? '' : '请选择一项');
     }
+    if (q.lineMax) {
+      const control = form.querySelector(`[name="${q.id}"]`);
+      if (!invalid.includes(control)) report(control, checkLines(control.value, q, seen));
+    }
     if (q.uniqueBy) {
-      const seen = new Set();
       for (const control of form.querySelectorAll(`[name="${q.uniqueBy}"]`)) {
-        const key = control.value.replace(/[\s《》]/g, '').toLowerCase();
+        const key = scriptKey(control.value);
         if (key && seen.has(key) && !invalid.includes(control)) {
           report(control, `这个${definitions.get(control).text}已经写过了`);
         }
@@ -76,6 +97,7 @@ function validate(form, questions) {
 
 function hint(field) {
   if (field.min) return `${field.text}（${field.min} 到 ${field.max} 字）`;
+  if (!field.required) return `${field.text}（选填）`;
   return field.text;
 }
 
@@ -90,7 +112,7 @@ function renderGroup(q, bars) {
       item.querySelector('.remove').hidden = items.children.length === 1;
     });
     add.hidden = items.children.length >= q.max;
-    [...bars.children].forEach((bar, i) => bar.classList.toggle('shut', i < items.children.length));
+    if (bars) [...bars.children].forEach((bar, i) => bar.classList.toggle('shut', i < items.children.length));
   }
 
   function addItem() {
@@ -98,7 +120,8 @@ function renderGroup(q, bars) {
     const remove = el('button', { type: 'button', className: 'secondary remove', textContent: '删除' });
     const item = el('fieldset', { className: 'question group-item' },
       el('legend', { className: 'question-text' }),
-      ...q.fields.map((field) => el('label', { className: 'field' }, hint(field), ...textControl(field))),
+      ...q.fields.map((field) => el('label', { className: 'field' },
+        el('span', { className: 'label', textContent: hint(field) }), ...textControl(field))),
       remove);
     remove.addEventListener('click', () => {
       item.remove();
@@ -115,9 +138,12 @@ function renderGroup(q, bars) {
     if (item) item.querySelector('input, textarea').focus();
   });
   // 每填一组，页首就多一根柱子：坐牢调查是栏杆，排名调查是领奖台。
-  bars.replaceChildren(...Array.from({ length: q.max }, () => el('i')));
+  if (bars) bars.replaceChildren(...Array.from({ length: q.max }, () => el('i')));
   addItem();
-  return el('div', {}, items, add);
+  return el('section', { className: 'group' },
+    ...(q.title ? [el('h2', { textContent: q.title })] : []),
+    ...(q.note ? [el('p', { className: 'note', textContent: q.note })] : []),
+    items, add);
 }
 
 // 返回 { 列名: 答案 }。没填的组也会列出，这样表格的列始终齐全、顺序固定。
@@ -125,12 +151,12 @@ function collectAnswers(survey, data) {
   const answers = {};
   for (const q of survey.questions) {
     if (q.type !== 'group') {
-      answers[q.text] = data.getAll(q.id).map((value) => value.trim()).join('、');
+      answers[q.column || q.text] = data.getAll(q.id).map((value) => value.trim()).join('、');
       continue;
     }
     for (let i = 0; i < q.max; i += 1) {
       for (const field of q.fields) {
-        answers[`${survey.columnPrefix || ''}${field.text} ${i + 1}`] = (data.getAll(field.id)[i] || '').trim();
+        answers[`${survey.columnPrefix || ''}${field.column || field.text} ${i + 1}`] = (data.getAll(field.id)[i] || '').trim();
       }
     }
   }
@@ -141,9 +167,11 @@ function collectAnswers(survey, data) {
 function renderQuestion(q, bars) {
   if (q.type === 'group') return renderGroup(q, bars);
   if (q.type === 'text' || q.type === 'short') {
+    const note = (q.note || '') + (q.required ? '' : '（选填）');
     return el('label', { className: 'question single-field' },
-      el('span', { className: 'question-text', textContent: hint(q) }),
-      el('span', { className: 'field' }, ...textControl(q)));
+      el('span', { className: 'question-text', textContent: q.min ? hint(q) : q.text }),
+      el('span', { className: 'field' },
+        ...(note ? [el('span', { className: 'note', textContent: note })] : []), ...textControl(q)));
   }
   const options = q.options.map((option) => el('input', {
     type: q.type === 'multiple' ? 'checkbox' : 'radio',
@@ -222,7 +250,11 @@ function renderSurvey(main, survey, endpoint, bars) {
   const button = el('button', { type: 'submit', textContent: '提交' });
   // 真人看不到这个字段；被填写时，接收端会当作机器人忽略。
   const trap = el('input', { name: 'website', tabIndex: -1, autocomplete: 'off', hidden: true });
-  const form = el('form', { noValidate: true }, ...survey.questions.map((q) => renderQuestion(q, bars)), trap,
+  const firstGroup = survey.questions.find((q) => q.type === 'group');
+  const form = el('form', { noValidate: true }, 
+    // 页首的柱子只跟随第一个题组。
+    ...survey.questions.map((q) => renderQuestion(q, q === firstGroup ? bars : null)), trap,
+    ...(survey.closing ? [el('p', { className: 'closing', textContent: survey.closing })] : []),
     el('div', { className: 'actions' }, button), status);
   main.append(form);
 

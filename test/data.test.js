@@ -75,12 +75,12 @@ describe('data/surveys.json', () => {
     const columns = new Set(['提交时间', '调查']);
     for (const s of surveys) {
       for (const q of s.questions) {
-        if (q.type !== 'group') columns.add(q.text);
-        else for (let i = 1; i <= q.max; i += 1) for (const field of q.fields) columns.add(`${s.columnPrefix || ''}${field.text} ${i}`);
+        if (q.type !== 'group') columns.add(q.column || q.text);
+        else for (let i = 1; i <= q.max; i += 1) for (const field of q.fields) columns.add(`${s.columnPrefix || ''}${field.column || field.text} ${i}`);
       }
     }
-    // 表格里可能还留有最初 4 道示例题的列。
-    assert.ok(columns.size + 4 <= 60, `共 ${columns.size} 列`);
+    // 表格里可能还留有旧列：最初 4 道示例题，以及推理本第一版的 5 列推荐理由。
+    assert.ok(columns.size + 9 <= 60, `共 ${columns.size} 列`);
   });
 });
 
@@ -94,7 +94,7 @@ for (const survey of surveys) describe(`调查：${survey.title}`, () => {
   it('题目编号和题目文字不重复', () => {
     const all = survey.questions.flatMap((q) => (q.type === 'group' ? q.fields : [q]));
     assertUnique(all.map((q) => q.id), '题目编号');
-    assertUnique(all.map((q) => q.text), '题目文字');
+    assertUnique(all.map((q) => q.column || q.text), '列名');
   });
 
   it('字数限制合理，防重复的栏目存在', () => {

@@ -78,7 +78,7 @@ main > .notice { margin: 2rem var(--gutter); }
 /* 调查页 */
 .survey-head { display: grid; grid-template-columns: 1fr minmax(9rem, 26vw); gap: clamp(1.5rem, 5vw, 5rem); padding-left: var(--gutter); }
 .survey-head h1 { padding-top: 2rem; font-size: clamp(2.3rem, 7vw, 7rem); }
-.survey-head p { max-width: 36rem; padding: 1.5rem 0 clamp(2rem, 5vw, 4rem); font-size: 1.1rem; }
+.survey-head p { white-space: pre-line; max-width: 36rem; padding: 1.5rem 0 clamp(2rem, 5vw, 4rem); font-size: 1.1rem; }
 .survey-head p.subtitle { max-width: none; padding-bottom: 0; font-size: clamp(1.25rem, 2.6vw, 2.4rem); line-height: 1.35; }
 .podium { display: flex; align-items: flex-end; gap: 3%; overflow: hidden; padding-right: var(--gutter); }
 .podium i { flex: 1; background: var(--on); transform: translateY(101%); transition: transform .55s cubic-bezier(.2, .9, .25, 1); }
@@ -101,6 +101,11 @@ form { padding: clamp(1.5rem, 4vw, 3rem) var(--gutter) 5rem; }
 .group-item legend { float: left; grid-column: 1 / -1; margin: 0; font-size: clamp(1.6rem, 3.4vw, 2.5rem); letter-spacing: -.02em; }
 .group-item + .group-item { border-top: 2px solid var(--ink); }
 .field { display: block; font-weight: 700; }
+.note { display: block; max-width: 46rem; font-weight: 400; }
+.group h2 { padding-top: 2.5rem; font-size: clamp(2rem, 5vw, 4rem); color: var(--wine); }
+.group > .note { margin-top: .75rem; }
+.group + .single-field { margin-top: 2rem; border-top: 2px solid var(--ink); }
+.closing { padding: 2rem 0 1rem; font-size: clamp(1.4rem, 3vw, 2.2rem); font-weight: 900; }
 .field:has(textarea), .field:nth-child(2):has(+ .field textarea) { grid-column: 1 / -1; }
 textarea, input[type="text"] { display: block; width: 100%; margin-top: .4rem; padding: .85rem 1rem; font: inherit; font-weight: 400; color: inherit; background: var(--soft); border: 0; border-radius: 0; }
 textarea { resize: vertical; }
@@ -129,6 +134,7 @@ footer { padding: 2rem var(--gutter); background: var(--ink); color: #fff; }
   .single-field .field { grid-column: 2 / -1; }
   .group-item legend { grid-column: 1; grid-row: 1 / 4; }
   .group-item .field:has(textarea), .group-item .field:nth-child(2):has(+ .field textarea), button.remove { grid-column: 2 / -1; }
+  .group h2, .group > .note, .closing { margin-left: calc((100% - 2.5rem) * 1.2 / 5.2 + 1.25rem); }
   .single-field { border-bottom: 2px solid var(--ink); }
   .add, .actions, .status { margin-left: calc((100% - 2.5rem) * 1.2 / 5.2 + 1.25rem); }
 }

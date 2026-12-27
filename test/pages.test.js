@@ -252,7 +252,7 @@ describe('调查页', () => {
         const form = document.querySelector('form');
         assert.strictEqual(document.querySelector('h1').textContent, item.title);
         assert.strictEqual(document.body.dataset.theme, item.theme);
-        for (let i = 0; i < 4; i += 1) form.querySelector('.add').click();
+        for (const add of form.querySelectorAll('.add')) while (!add.hidden) add.click();
         assert.strictEqual(document.querySelectorAll('.shut').length, 5);
         form.querySelectorAll('input[type="text"], textarea').forEach((c, i) => { c.value = `测试内容第${i}条`; });
         form.requestSubmit();
@@ -265,6 +265,111 @@ describe('调查页', () => {
         assert.ok(Object.values(body.answers).every(Boolean));
       });
     }
+
+    describe('推理本评审', () => {
+      async function openTuili() {
+        const page = await openSurvey(async () => json({ ok: true }), all, '?id=tuili');
+        await enter(page.document, 'key-A');
+        page.form = page.document.querySelector('form');
+        const put = (name, values) => page.form.querySelectorAll(`[name="${name}"]`).forEach((c, i) => { c.value = values[i]; });
+        page.put = put;
+        put('script', ['甲本']);
+        put('reason', ['诡计很精彩']);
+        put('worstScript', ['乙本']);
+        put('worstReason', ['逻辑说不通']);
+        put('nickname', ['花花']);
+        page.submit = async () => { page.form.requestSubmit(); await settle(); };
+        return page;
+      }
+
+      it('Top5 最多 5 个，金牢奖最多 3 个，页首只跟随 Top5', async () => {
+        const { form, document } = await openTuili();
+        const [top, worst] = form.querySelectorAll('.add');
+        for (let i = 0; i < 9; i += 1) worst.click();
+        assert.strictEqual(form.querySelectorAll('[name="worstScript"]').length, 3);
+        assert.strictEqual(document.querySelectorAll('.shut').length, 1);
+        for (let i = 0; i < 9; i += 1) top.click();
+        assert.strictEqual(form.querySelectorAll('[name="script"]').length, 5);
+        assert.strictEqual(document.querySelectorAll('.shut').length, 5);
+      });
+
+      it('只填必填项就能提交，每一栏写入正确的列', async () => {
+        const { posts, submit } = await openTuili();
+        await submit();
+        const { answers } = JSON.parse(posts[0].body);
+        assert.deepStrictEqual(Object.keys(answers), [
+          '昵称',
+          ...[1, 2, 3, 4, 5].flatMap((i) => [`推理本剧本名 ${i}`, `推理本推荐理由 ${i}`]),
+          ...[1, 2, 3].flatMap((i) => [`推理本金牢奖 ${i}`, `推理本金牢奖理由 ${i}`]),
+          '推理本特别提名', '推理本评论', '调查']);
+        assert.strictEqual(answers['推理本推荐理由 1'], '诡计很精彩');
+        assert.strictEqual(answers['推理本金牢奖理由 1'], '逻辑说不通');
+        assert.strictEqual(answers['推理本剧本名 1'], '甲本');
+        assert.strictEqual(answers['推理本金牢奖 1'], '乙本');
+        assert.strictEqual(answers.昵称, '花花');
+      });
+
+      it('特别提名可以写任意个，评论可以只有表情', async () => {
+        const { posts, put, submit } = await openTuili();
+        const many = Array.from({ length: 30 }, (_, i) => `本${i}`).join('\n');
+        put('mentions', [many]);
+        put('comment', ['❤️']);
+        await submit();
+        const { answers } = JSON.parse(posts[0].body);
+        assert.strictEqual(answers.推理本特别提名, many);
+        assert.strictEqual(answers.推理本评论, '❤️');
+      });
+
+      const bad = [
+        ['昵称太长', 'nickname', '字'.repeat(21), /昵称最多 20 个字/],
+        ['昵称只有表情', 'nickname', '😂', /昵称不能只有符号或表情/],
+        ['Top5 剧本名太长', 'script', '字'.repeat(51), /剧本名最多 50 个字/],
+        ['Top5 剧本名只有符号', 'script', '？？', /剧本名不能只有符号或表情/],
+        ['Top5 理由太短', 'reason', '好玩', /理由至少写 5 个字/],
+        ['Top5 理由太长', 'reason', '字'.repeat(501), /理由最多 500 个字/],
+        ['金牢奖理由太短', 'worstReason', '难玩', /理由至少写 5 个字/],
+        ['金牢奖理由含手机号', 'worstReason', '找我 13800138000', /手机号或邮箱/],
+        ['评论含邮箱', 'comment', '联系 a@example.com', /手机号或邮箱/],
+        ['评论太长', 'comment', '字'.repeat(2001), /评论最多 2000 个字/],
+        ['特别提名和 Top5 重复', 'mentions', '丙本\n《甲本》', /“《甲本》”已经写过了/],
+        ['特别提名和金牢奖重复', 'mentions', '乙本', /“乙本”已经写过了/],
+        ['特别提名自己重复', 'mentions', '丙本\n\n 丙 本', /已经写过了/],
+        ['特别提名一行太长', 'mentions', '字'.repeat(51), /每行只写一个本/],
+        ['特别提名有一行只有符号', 'mentions', '丙本\n、、', /不像剧本名/],
+      ];
+      for (const [label, name, value, message] of bad) {
+        it(`${label}时提示并阻止提交`, async () => {
+          const { posts, put, submit, document } = await openTuili();
+          put(name, [value]);
+          await submit();
+          assert.strictEqual(posts.length, 0);
+          assert.strictEqual(document.activeElement.name, name);
+          const errors = [...document.querySelectorAll('.error')].map((e) => e.textContent).filter(Boolean);
+          assert.strictEqual(errors.length, 1);
+          assert.match(errors[0], message);
+        });
+      }
+
+      it('同一个本不能同时进 Top5 和金牢奖', async () => {
+        const { posts, put, submit, document } = await openTuili();
+        put('worstScript', ['《甲本》']);
+        await submit();
+        assert.strictEqual(posts.length, 0);
+        assert.strictEqual(document.activeElement.name, 'worstScript');
+        assert.match(document.querySelector('form').textContent, /已经写过了/);
+      });
+
+      for (const [name, label] of [['nickname', '昵称'], ['script', 'Top5 剧本名'], ['reason', 'Top5 理由'],
+        ['worstScript', '金牢奖剧本名'], ['worstReason', '金牢奖理由']]) {
+        it(`${label}没填时不能提交`, async () => {
+          const { posts, put, submit, document } = await openTuili();
+          put(name, [' ']);
+          await submit();
+          assert.strictEqual(posts.length, 0);
+          assert.strictEqual(document.activeElement.name, name);
+        });
+      }
+    });
 
     it('旧链接不带编号时打开第一个调查', async () => {
       const { document } = await openSurvey(null, all);
