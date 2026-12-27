@@ -378,7 +378,7 @@ async function init() {
   }
   document.body.dataset.theme = survey.theme;
 
-  document.title = `${survey.title} | 侦探与情感播客`;
+  document.title = `${survey.title} | 天马杂谈`;
   const bars = el('div', { className: survey.motif });
   bars.setAttribute('aria-hidden', 'true');
   main.append(
