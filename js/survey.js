@@ -62,6 +62,12 @@ function checkLines(value, field, seen) {
   return '';
 }
 
+// 选填题组里整组留空的不检查；只要写了一栏，就按正常规则检查。
+function isBlankOptional(control) {
+  const item = control.closest('.group-item[data-optional]');
+  return Boolean(item) && [...item.querySelectorAll('input, textarea')].every((c) => !c.value.trim());
+}
+
 // 检查整张表单，在每一处问题旁显示提示，返回有问题的输入框。
 function validate(form, questions) {
   const invalid = [];
@@ -70,7 +76,7 @@ function validate(form, questions) {
     if (message) invalid.push(control);
   };
   for (const control of form.querySelectorAll('input[type="text"], textarea')) {
-    report(control, checkText(control.value, definitions.get(control)));
+    report(control, isBlankOptional(control) ? '' : checkText(control.value, definitions.get(control)));
   }
   const seen = new Set(); // 同一份答卷的各个题组之间也不能重复
   for (const q of questions) {
@@ -123,6 +129,10 @@ function renderGroup(q, bars) {
       ...q.fields.map((field) => el('label', { className: 'field' },
         el('span', { className: 'label', textContent: hint(field) }), ...textControl(field))),
       remove);
+    if (q.optional) {
+      item.dataset.optional = '';
+      item.querySelectorAll('[aria-required]').forEach((control) => control.removeAttribute('aria-required'));
+    }
     remove.addEventListener('click', () => {
       item.remove();
       refresh();
@@ -152,6 +162,13 @@ function collectAnswers(survey, data) {
   for (const q of survey.questions) {
     if (q.type !== 'group') {
       answers[q.column || q.text] = data.getAll(q.id).map((value) => value.trim()).join('、');
+      continue;
+    }
+    // 设了 column 的题组合并成一列，每行一组，节省表格的列。
+    if (q.column) {
+      const values = q.fields.map((field) => data.getAll(field.id).map((value) => value.trim().replace(/\s+/g, ' ')));
+      answers[q.column] = values[0].map((_, i) => values.map((list) => list[i]).filter(Boolean).join('：'))
+        .filter(Boolean).join('\n');
       continue;
     }
     for (let i = 0; i < q.max; i += 1) {

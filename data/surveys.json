@@ -6,7 +6,7 @@
       "theme": "hot",
       "motif": "cell",
       "title": "你今年玩过\u200b最坐牢的\u200b情感本",
-      "intro": "最多写 5 个本，2026 年玩过的都算。昵称随便起，请不要填写真实姓名或联系方式。",
+      "intro": "最多写 5 个本。昵称随便起，请不要填写真实姓名或联系方式。\n2026年情感本评选范围：《青白》至《鹿哨高歌的夜晚》。",
       "questions": [
         {
           "id": "nickname",
@@ -58,7 +58,7 @@
       "motif": "podium",
       "title": "2026\u200b这个推理本\u200b真厉害",
       "subtitle": "Boston地区推理本Best10",
-      "intro": "亲爱的朋友，\n您好！您已被选为“2026这个推理本真厉害！”Boston地区推理本年度Best10评奖评审。",
+      "intro": "亲爱的朋友，\n您好！您已被选为“2026这个推理本真厉害！”Boston地区推理本年度Best10评奖评审。\n2026年推理本评选范围：《撕裂2：愚者的无冕之作》至《小人得志》（不含《零的幻想》）。",
       "questions": [
         {
           "id": "nickname",
@@ -148,14 +148,14 @@
     {
       "id": "qinggan",
       "columnPrefix": "情感本",
-      "passHash": "959eb2acf238fa9e42a4b171c2aea235907a79195dd2a015bcc27204784ed113",
-      "passLength": 16,
-      "passHint": "柯南，撞击，于连，枪，43，Le Pardon",
+      "passHash": "2c11646a794f54a1d83bd2997d1fe73b6191fe336baf39e1c6bf3cc9daef89ee",
+      "passLength": 26,
+      "passHint": "柯南，撞击，于连，枪，69，阴谋",
       "theme": "pink",
       "motif": "podium",
       "title": "2026\u200b周刊问春",
       "subtitle": "Boston地区情感本Best10",
-      "intro": "亲爱的朋友，\n您好！您已被选为“2026周刊问春”Boston地区情感本年度Best10评奖评审。",
+      "intro": "亲爱的朋友，\n您好！您已被选为“2026周刊问春”Boston地区情感本年度Best10评奖评审。\n2026年情感本评选范围：《青白》至《鹿哨高歌的夜晚》。",
       "questions": [
         {
           "id": "nickname",
@@ -188,6 +188,33 @@
               "max": 500,
               "text": "评论",
               "column": "推荐理由"
+            }
+          ]
+        },
+        {
+          "id": "mentions",
+          "type": "group",
+          "optional": true,
+          "title": "特别提名",
+          "note": "最多5个，可以不填。没能进入前五，但值得提起的情感本。",
+          "itemName": "个本",
+          "addText": "再加一个本",
+          "max": 5,
+          "uniqueBy": "mentionScript",
+          "column": "情感本特别提名",
+          "fields": [
+            {
+              "id": "mentionScript",
+              "type": "short",
+              "required": true,
+              "max": 50,
+              "text": "剧本名"
+            },
+            {
+              "id": "mentionRemark",
+              "type": "text",
+              "max": 500,
+              "text": "评论"
             }
           ]
         },

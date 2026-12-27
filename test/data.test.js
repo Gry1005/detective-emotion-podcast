@@ -84,7 +84,7 @@ describe('data/surveys.json', () => {
     const columns = new Set(['提交时间', '调查', '暗号']);
     for (const s of surveys) {
       for (const q of s.questions) {
-        if (q.type !== 'group') columns.add(q.column || q.text);
+        if (q.type !== 'group' || q.column) columns.add(q.column || q.text);
         else for (let i = 1; i <= q.max; i += 1) for (const field of q.fields) columns.add(`${s.columnPrefix || ''}${field.column || field.text} ${i}`);
       }
     }
@@ -103,7 +103,9 @@ for (const survey of surveys) describe(`调查：${survey.title}`, () => {
   it('题目编号和题目文字不重复', () => {
     const all = survey.questions.flatMap((q) => (q.type === 'group' ? q.fields : [q]));
     assertUnique(all.map((q) => q.id), '题目编号');
-    assertUnique(all.map((q) => q.column || q.text), '列名');
+    // 设了 column 的题组合并成一列。
+    const columns = survey.questions.flatMap((q) => (q.type === 'group' && !q.column ? q.fields : [q]));
+    assertUnique(columns.map((q) => q.column || q.text), '列名');
   });
 
   it('字数限制合理，防重复的栏目存在', () => {

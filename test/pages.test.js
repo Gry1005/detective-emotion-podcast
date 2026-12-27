@@ -293,6 +293,27 @@ describe('调查页', () => {
       });
     }
 
+    it('每个调查一打开就写明对应的评选范围', async () => {
+      const qinggan = '2026年情感本评选范围：《青白》至《鹿哨高歌的夜晚》。';
+      const tuili = '2026年推理本评选范围：《撕裂2：愚者的无冕之作》至《小人得志》（不含《零的幻想》）。';
+      for (const [id, range] of [['zuolao', qinggan], ['qinggan', qinggan], ['tuili', tuili]]) {
+        const { document } = await openSurvey(null, all, `?id=${id}`);
+        const lines = document.querySelector('.survey-head').textContent.split('\n');
+        assert.deepStrictEqual(lines.filter((line) => line.includes('评选范围')), [range], id);
+        assert.doesNotMatch(document.querySelector('.survey-head').textContent, /玩过的都算/);
+      }
+    });
+
+    it('两个 Best10 的暗号页显示各自的提示', async () => {
+      for (const [id, hint] of [
+        ['tuili', '提示：地雷，王不见王，箭，兔子，罐装可可'],
+        ['qinggan', '提示：柯南，撞击，于连，枪，69，阴谋'],
+      ]) {
+        const { document } = await openSurvey(null, all, `?id=${id}`);
+        assert.strictEqual(document.querySelector('.pass-hint').textContent, hint, id);
+      }
+    });
+
     describe('推理本评审', () => {
       async function openTuili() {
         const page = await openSurvey(async () => json({ ok: true }), all, '?id=tuili');
@@ -399,11 +420,12 @@ describe('调查页', () => {
     });
 
     describe('情感本评审', () => {
-      async function submitQinggan(changes = {}, adds = 0) {
+      async function submitQinggan(changes = {}, adds = 0, mentionAdds = 0) {
         const page = await openSurvey(async () => json({ ok: true }), all, '?id=qinggan');
         await enter(page.document, 'key-A');
         const form = page.document.querySelector('form');
         for (let i = 0; i < adds; i += 1) form.querySelector('.add').click();
+        for (let i = 0; i < mentionAdds; i += 1) form.querySelectorAll('.add')[1].click();
         const values = { nickname: ['花花'], script: ['甲本', '乙本', '丙本', '丁本', '戊本'], remark: [], comment: [], ...changes };
         for (const [name, list] of Object.entries(values)) {
           form.querySelectorAll(`[name="${name}"]`).forEach((c, i) => { c.value = list[i] || ''; });
@@ -417,8 +439,9 @@ describe('调查页', () => {
         const { posts } = await submitQinggan();
         const { answers } = JSON.parse(posts[0].body);
         assert.deepStrictEqual(Object.keys(answers), ['昵称',
-          ...[1, 2, 3, 4, 5].flatMap((i) => [`情感本剧本名 ${i}`, `情感本推荐理由 ${i}`]), '情感本评论', '调查', '暗号']);
+          ...[1, 2, 3, 4, 5].flatMap((i) => [`情感本剧本名 ${i}`, `情感本推荐理由 ${i}`]), '情感本特别提名', '情感本评论', '调查', '暗号']);
         assert.strictEqual(answers['情感本剧本名 1'], '甲本');
+        assert.strictEqual(answers.情感本特别提名, '');
       });
 
       it('最多填 5 个，按顺序保存名次和评论', async () => {
@@ -432,23 +455,51 @@ describe('调查页', () => {
         assert.strictEqual(answers.情感本评论, '新年快乐');
       });
 
-      for (const [label, name, values, message] of [
+      for (const [label, name, values, message, focus = name] of [
         ['昵称漏填', 'nickname', [' '], /请填写昵称/],
         ['剧本名漏填', 'script', [''], /请填写剧本名/],
         ['剧本名只有符号', 'script', ['！！'], /不能只有符号或表情/],
         ['剧本名太长', 'script', ['字'.repeat(51)], /最多 50 个字/],
         ['单个评论太长', 'remark', ['字'.repeat(501)], /最多 500 个字/],
         ['单个评论含手机号', 'remark', ['13800138000'], /手机号或邮箱/],
+        ['特别提名只写评论', 'mentionRemark', ['好哭'], /请填写剧本名/, 'mentionScript'],
+        ['特别提名只有符号', 'mentionScript', ['！！'], /不能只有符号或表情/],
+        ['特别提名剧本名太长', 'mentionScript', ['字'.repeat(51)], /最多 50 个字/],
+        ['特别提名评论太长', 'mentionRemark', ['字'.repeat(501)], /最多 500 个字/, 'mentionScript'],
+        ['特别提名和 Top5 重复', 'mentionScript', ['《甲本》'], /已经写过了/],
         ['总评论太长', 'comment', ['字'.repeat(2001)], /最多 2000 个字/],
         ['总评论含邮箱', 'comment', ['a@example.com'], /手机号或邮箱/],
       ]) {
         it(`${label}时提示并阻止提交`, async () => {
           const { posts, document, form } = await submitQinggan({ [name]: values });
           assert.strictEqual(posts.length, 0);
-          assert.strictEqual(document.activeElement.name, name);
+          assert.strictEqual(document.activeElement.name, focus);
           assert.match(form.textContent, message);
         });
       }
+
+      it('特别提名最多 5 个，合并成一列，每行一个，跳过空的', async () => {
+        const { posts, form } = await submitQinggan({
+          mentionScript: ['子本', '', '寅本', '卯本', '辰本'], mentionRemark: ['好哭\n推荐', '', '', '不错'],
+        }, 0, 9);
+        assert.strictEqual(form.querySelectorAll('[name="mentionScript"]').length, 5);
+        const { answers } = JSON.parse(posts[0].body);
+        assert.strictEqual(answers.情感本特别提名, '子本：好哭 推荐\n寅本\n卯本：不错\n辰本');
+        assert.strictEqual(answers['情感本剧本名 2'], '');
+      });
+
+      it('特别提名标明可以不填，也不算进页首的领奖台', async () => {
+        const { document, form } = await submitQinggan({ nickname: [''] }, 0, 4);
+        assert.match(form.textContent, /最多5个，可以不填/);
+        assert.strictEqual(form.querySelector('[name="mentionScript"]').getAttribute('aria-required'), null);
+        assert.strictEqual(document.querySelectorAll('.shut').length, 1);
+      });
+
+      it('特别提名里同一个本不能写两次', async () => {
+        const { posts, form } = await submitQinggan({ mentionScript: ['子本', '《子本》'] }, 0, 1);
+        assert.strictEqual(posts.length, 0);
+        assert.match(form.textContent, /已经写过了/);
+      });
 
       it('同一个本不能写两次', async () => {
         const { posts, form } = await submitQinggan({ script: ['甲本', '《甲本》'] }, 1);

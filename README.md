@@ -34,7 +34,7 @@ python -m http.server 8000
 
 ## 听众调查
 
-题目在 `data/surveys.json` 中修改，`type` 可以是 `single`（单选）、`multiple`（多选）、`short`（单行文字）、`text`（多行文字）或 `group`（可重复填写的一组栏目，最多 `max` 组）。文字栏目可用 `required`、`min`、`max` 设置必填和字数，`group` 可用 `uniqueBy` 指定不能重复的栏目。答卷写入 Google 表格，不会保存在本仓库。
+题目在 `data/surveys.json` 中修改，`type` 可以是 `single`（单选）、`multiple`（多选）、`short`（单行文字）、`text`（多行文字）或 `group`（可重复填写的一组栏目，最多 `max` 组）。文字栏目可用 `required`、`min`、`max` 设置必填和字数，`group` 可用 `uniqueBy` 指定不能重复的栏目，用 `optional` 允许整组留空，用 `column` 把整个题组合并成一列（每行一组）。答卷写入 Google 表格，不会保存在本仓库。
 
 首次设置：
 
