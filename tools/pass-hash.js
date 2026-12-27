@@ -1,5 +1,5 @@
 // 生成暗号摘要：node tools/pass-hash.js 调查编号 暗号
-// 把结果填进 data/surveys.json 里对应调查的 passHash。算法与 js/survey.js 的 hashPass 一致。
+// 把结果填进 data/surveys.json 里对应的调查。算法与 js/survey.js 的 hashPass 一致。
 const { createHash } = require('crypto');
 
 const [id, pass] = process.argv.slice(2);
@@ -8,4 +8,5 @@ if (!id || !pass) {
   process.exit(1);
 }
 const plain = pass.replace(/[\p{P}\p{S}\s]/gu, '').toLowerCase();
-console.log(createHash('sha256').update(`${id}:${plain}`).digest('hex'));
+console.log(`"passHash": "${createHash('sha256').update(`${id}:${plain}`).digest('hex')}",`);
+console.log(`"passLength": ${[...plain].length},`);

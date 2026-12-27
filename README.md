@@ -50,7 +50,7 @@ python -m http.server 8000
 
 ### 暗号
 
-有 `passHash` 的调查要输入暗号才能进入，留空表示还没开放。更换暗号时运行下面的命令，把结果填进 `passHash`，不要把暗号原文写进仓库：
+有 `passHash` 的调查要输入暗号才能进入，留空表示还没开放。更换暗号时运行下面的命令，把输出的 `passHash` 和 `passLength`（字数，网页按它显示格子）填进去，不要把暗号原文写进仓库：
 
 ```
 node tools/pass-hash.js tuili "暗号"

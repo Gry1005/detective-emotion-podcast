@@ -66,7 +66,10 @@ describe('data/surveys.json', () => {
 
   it('暗号只以摘要形式保存', () => {
     for (const s of surveys) {
-      if (s.passHash !== undefined) assert.match(s.passHash, /^([0-9a-f]{64})?$/, s.title);
+      if (s.passHash !== undefined) {
+        assert.match(s.passHash, /^([0-9a-f]{64})?$/, s.title);
+        if (s.passHash) assert.ok(Number.isInteger(s.passLength) && s.passLength > 0, '缺少暗号字数');
+      }
       for (const name of Object.keys(s)) assert.doesNotMatch(name, /^(pass|password|key|secret|暗号)$/i);
     }
   });

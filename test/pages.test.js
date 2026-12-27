@@ -243,7 +243,9 @@ describe('调查页', () => {
   describe('多个调查', () => {
     const all = { ...JSON.parse(read('data/surveys.json')), endpoint: 'https://example.test/submit' };
     // 真实暗号不写进测试，换成测试用的。
-    for (const s of all.surveys) if (s.passHash !== undefined) s.passHash = sha256(`${s.id}:keya`);
+    for (const s of all.surveys) {
+      if (s.passHash !== undefined) Object.assign(s, { passHash: sha256(`${s.id}:keya`), passLength: 4 });
+    }
 
     for (const item of all.surveys) {
       it(`《${item.title}》可以填满并提交，列名不与其他调查混淆`, async () => {
@@ -444,7 +446,9 @@ describe('调查页', () => {
   });
 
   describe('暗号', () => {
-    const locked = { ...survey, passHash: sha256('test:月亮不睡觉') };
+    const locked = { ...survey, passHash: sha256('test:月亮不睡觉'), passLength: 5 };
+    const cells = (document) => [...document.querySelectorAll('.char')].map((c) => c.textContent);
+    const event = (document, type, props) => Object.assign(new document.defaultView.Event(type, { bubbles: true }), props);
     const text = (document) => document.querySelector('main').textContent;
 
     it('暗号正确前不显示题目，也不发送请求', async () => {
@@ -466,13 +470,53 @@ describe('调查页', () => {
 
     it('暗号为空或不对时提示，并可以重试', async () => {
       const { document } = await openSurvey(null, locked);
-      for (const [pass, message] of [['  ', /请填写暗号/], ['。。。', /暗号不对/], ['月亮睡觉', /暗号不对/], ['月亮不睡觉吗', /暗号不对/]]) {
+      for (const [pass, message] of [['  ', /请填写暗号/], ['。。。', /请填写暗号/], ['月亮睡觉', /还差 1 个字/], ['月亮要睡觉', /暗号不对/]]) {
         await enter(document, pass);
         assert.match(document.querySelector('.gate').textContent, message, pass);
         assert.doesNotMatch(text(document), /单选题/);
       }
       await enter(document, '月亮不睡觉');
       assert.match(text(document), /单选题/);
+    });
+
+    it('格子数就是字数，输入几个字就填几格', async () => {
+      const { document } = await openSurvey(null, locked);
+      const input = document.querySelector('.gate').elements.pass;
+      assert.deepStrictEqual(cells(document), ['', '', '', '', '']);
+      assert.match(document.querySelector('.gate').textContent, /一共 5 个字/);
+      input.value = '月';
+      input.dispatchEvent(event(document, 'input'));
+      assert.deepStrictEqual(cells(document), ['月', '', '', '', '']);
+      input.value = '月亮不';
+      input.dispatchEvent(event(document, 'input'));
+      assert.deepStrictEqual(cells(document), ['月', '亮', '不', '', '']);
+      input.value = '月亮';
+      input.dispatchEvent(event(document, 'input'));
+      assert.deepStrictEqual(cells(document), ['月', '亮', '', '', '']);
+    });
+
+    it('粘贴整句时去掉标点，多出的字不接受', async () => {
+      const { document } = await openSurvey(null, locked);
+      const input = document.querySelector('.gate').elements.pass;
+      input.value = '“月亮，不睡觉。”啊啊';
+      input.dispatchEvent(event(document, 'input'));
+      assert.deepStrictEqual(cells(document), ['月', '亮', '不', '睡', '觉']);
+      assert.strictEqual(input.value, '月亮不睡觉');
+    });
+
+    it('用拼音输入时，选定文字后才填格子', async () => {
+      const { document } = await openSurvey(null, locked);
+      const input = document.querySelector('.gate').elements.pass;
+      input.value = 'yue liang';
+      input.dispatchEvent(event(document, 'compositionupdate', { data: 'yue liang' }));
+      input.dispatchEvent(event(document, 'input', { isComposing: true }));
+      assert.deepStrictEqual(cells(document), ['yue liang', '', '', '', '']);
+      assert.strictEqual(input.value, 'yue liang'); // 不能打断输入法
+      assert.strictEqual(document.querySelectorAll('.filled').length, 0);
+      input.value = '月亮';
+      input.dispatchEvent(event(document, 'compositionend', { data: '月亮' }));
+      await settle();
+      assert.deepStrictEqual(cells(document), ['月', '亮', '', '', '']);
     });
 
     it('连按两次只进入一次', async () => {

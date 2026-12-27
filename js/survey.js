@@ -197,10 +197,58 @@ async function send(endpoint, body) {
 }
 
 // 核对暗号时忽略空格、标点和大小写。
+function plainPass(text) {
+  return text.replace(/[\p{P}\p{S}\s]/gu, '').toLowerCase();
+}
+
 async function hashPass(id, text) {
-  const plain = text.replace(/[\p{P}\p{S}\s]/gu, '').toLowerCase();
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${id}:${plain}`));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${id}:${plainPass(text)}`));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// 一格一个字的暗号输入框。真正的输入框只有一个，透明地盖在格子上，
+// 这样中文输入法、粘贴和手机键盘都能正常使用。
+function passInput(length) {
+  const cells = Array.from({ length }, () => el('span', { className: 'char' }));
+  const row = el('span', { className: 'chars' }, ...cells);
+  row.setAttribute('aria-hidden', 'true');
+  const input = el('input', { type: 'text', name: 'pass', autocomplete: 'off', spellcheck: false });
+  input.setAttribute('aria-label', `暗号，一共 ${length} 个字`);
+  let done = []; // 已经确定的字
+  let typing = ''; // 输入法里还没选定的拼音
+
+  function show() {
+    cells.forEach((cell, i) => {
+      const current = i === done.length;
+      cell.textContent = done[i] || (current ? typing : '');
+      cell.classList.toggle('filled', i < done.length);
+      cell.classList.toggle('typing', current && typing !== '');
+      cell.classList.toggle('current', i === Math.min(done.length, length - 1));
+    });
+  }
+
+  function accept() {
+    typing = '';
+    done = [...plainPass(input.value)].slice(0, length);
+    if (input.value !== done.join('')) input.value = done.join('');
+    show();
+  }
+
+  input.addEventListener('compositionupdate', (event) => {
+    typing = event.data;
+    show();
+  });
+  // 有些浏览器在 compositionend 之后才写入文字，所以稍等一下再读取。
+  input.addEventListener('compositionend', () => setTimeout(accept));
+  input.addEventListener('input', (event) => {
+    if (!event.isComposing) accept();
+  });
+  // 光标始终在最后，和格子的顺序一致。
+  const toEnd = () => input.setSelectionRange(input.value.length, input.value.length);
+  input.addEventListener('click', toEnd);
+  input.addEventListener('focus', toEnd);
+  show();
+  return [input, el('span', { className: 'pass' }, row, input)];
 }
 
 // 需要暗号的调查先显示这一步。网页里只有暗号的摘要，没有原文。
@@ -210,19 +258,23 @@ function renderGate(main, survey, onPass) {
     main.append(el('p', { className: 'notice', textContent: '这个调查还没有开放。' }));
     return;
   }
-  const field = { id: 'pass', type: 'short', required: true, max: 100, text: '暗号' };
-  const [control, slot] = textControl(field);
+  const [control, box] = passInput(survey.passLength);
+  const slot = errorSlot(control);
   const gate = el('form', { className: 'gate', noValidate: true },
     el('label', { className: 'question single-field' },
       el('span', { className: 'question-text', textContent: '暗号' }),
-      el('span', { className: 'field' }, control, slot)),
+      el('span', { className: 'field' },
+        el('span', { className: 'note', textContent: `一共 ${survey.passLength} 个字，不用写标点。` }), box, slot)),
     el('div', { className: 'actions' }, el('button', { type: 'submit', textContent: '进入调查' })));
   control.addEventListener('input', () => showError(control, ''));
   gate.addEventListener('submit', async (event) => {
     event.preventDefault();
     let message = '';
-    if (!control.value.trim()) {
+    const count = [...plainPass(control.value)].length;
+    if (!count) {
       message = '请填写暗号';
+    } else if (count < survey.passLength) {
+      message = `还差 ${survey.passLength - count} 个字`;
     } else {
       try {
         if (await hashPass(survey.id, control.value) !== survey.passHash) message = '暗号不对，请检查后再试';
