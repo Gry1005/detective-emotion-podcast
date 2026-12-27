@@ -355,17 +355,40 @@ describe('调查页', () => {
         assert.strictEqual(answers['推理本剧本名 1'], '甲本');
         assert.strictEqual(answers['推理本金牢奖 1'], '乙本');
         assert.strictEqual(answers.昵称, '花花');
+        assert.strictEqual(answers.推理本特别提名, '');
       });
 
-      it('特别提名可以写任意个，评论可以只有表情', async () => {
-        const { posts, put, submit } = await openTuili();
-        const many = Array.from({ length: 30 }, (_, i) => `本${i}`).join('\n');
-        put('mentions', [many]);
+      it('特别提名最多 10 个，合并成一列，跳过空的；评论可以只有表情', async () => {
+        const { posts, put, submit, form, document } = await openTuili();
+        const add = form.querySelectorAll('.add')[2];
+        for (let i = 0; i < 15; i += 1) add.click();
+        assert.strictEqual(form.querySelectorAll('[name="mentionScript"]').length, 10);
+        assert.strictEqual(document.querySelectorAll('.shut').length, 1); // 不算进页首的领奖台
+        const names = Array.from({ length: 10 }, (_, i) => (i === 1 ? '' : `本${i}`));
+        put('mentionScript', names);
+        put('mentionReason', names.map((name) => name && '氛围很好\n值得一玩'));
         put('comment', ['❤️']);
         await submit();
         const { answers } = JSON.parse(posts[0].body);
-        assert.strictEqual(answers.推理本特别提名, many);
+        assert.strictEqual(answers.推理本特别提名,
+          names.filter(Boolean).map((name) => `${name}：氛围很好 值得一玩`).join('\n'));
         assert.strictEqual(answers.推理本评论, '❤️');
+      });
+
+      it('特别提名标明可以不填', async () => {
+        const { form } = await openTuili();
+        assert.match(form.textContent, /最多10个，可以不填/);
+        assert.strictEqual(form.querySelector('[name="mentionScript"]').getAttribute('aria-required'), null);
+      });
+
+      it('特别提名自己不能重复', async () => {
+        const { posts, put, submit, form } = await openTuili();
+        form.querySelectorAll('.add')[2].click();
+        put('mentionScript', ['丙本', '《丙 本》']);
+        put('mentionReason', ['氛围很好啊', '氛围很好啊']);
+        await submit();
+        assert.strictEqual(posts.length, 0);
+        assert.match(form.textContent, /已经写过了/);
       });
 
       const bad = [
@@ -379,16 +402,20 @@ describe('调查页', () => {
         ['金牢奖理由含手机号', 'worstReason', '找我 13800138000', /手机号或邮箱/],
         ['评论含邮箱', 'comment', '联系 a@example.com', /手机号或邮箱/],
         ['评论太长', 'comment', '字'.repeat(2001), /评论最多 2000 个字/],
-        ['特别提名和 Top5 重复', 'mentions', '丙本\n《甲本》', /“《甲本》”已经写过了/],
-        ['特别提名和金牢奖重复', 'mentions', '乙本', /“乙本”已经写过了/],
-        ['特别提名自己重复', 'mentions', '丙本\n\n 丙 本', /已经写过了/],
-        ['特别提名一行太长', 'mentions', '字'.repeat(51), /每行只写一个本/],
-        ['特别提名有一行只有符号', 'mentions', '丙本\n、、', /不像剧本名/],
+        ['特别提名和 Top5 重复', 'mentionScript', '《甲本》', /已经写过了/, { mentionReason: '氛围很好啊' }],
+        ['特别提名和金牢奖重复', 'mentionScript', '乙本', /已经写过了/, { mentionReason: '氛围很好啊' }],
+        ['特别提名剧本名太长', 'mentionScript', '字'.repeat(51), /剧本名最多 50 个字/, { mentionReason: '氛围很好啊' }],
+        ['特别提名剧本名只有符号', 'mentionScript', '、、', /不能只有符号或表情/, { mentionReason: '氛围很好啊' }],
+        ['特别提名只写理由', 'mentionScript', '', /请填写剧本名/, { mentionReason: '氛围很好啊' }],
+        ['特别提名只写剧本名', 'mentionReason', '', /请填写理由/, { mentionScript: '丙本' }],
+        ['特别提名理由太短', 'mentionReason', '好玩', /理由至少写 5 个字/, { mentionScript: '丙本' }],
+        ['特别提名理由太长', 'mentionReason', '字'.repeat(201), /理由最多 200 个字/, { mentionScript: '丙本' }],
       ];
-      for (const [label, name, value, message] of bad) {
+      for (const [label, name, value, message, others = {}] of bad) {
         it(`${label}时提示并阻止提交`, async () => {
           const { posts, put, submit, document } = await openTuili();
           put(name, [value]);
+          for (const [other, text] of Object.entries(others)) put(other, [text]);
           await submit();
           assert.strictEqual(posts.length, 0);
           assert.strictEqual(document.activeElement.name, name);

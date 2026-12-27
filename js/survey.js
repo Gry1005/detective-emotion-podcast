@@ -50,18 +50,6 @@ function scriptKey(name) {
   return name.replace(/[\s《》]/g, '').toLowerCase();
 }
 
-// 检查每行写一个本的输入框。seen 是前面各题已经写过的本。
-function checkLines(value, field, seen) {
-  for (const line of value.split('\n').map((text) => text.trim()).filter(Boolean)) {
-    if (!/[\p{L}\p{N}]/u.test(line)) return `“${line}”不像剧本名`;
-    if (line.length > field.lineMax) return `请每行只写一个本，每行最多 ${field.lineMax} 个字`;
-    const key = scriptKey(line);
-    if (seen.has(key)) return `“${line}”已经写过了`;
-    seen.add(key);
-  }
-  return '';
-}
-
 // 选填题组里整组留空的不检查；只要写了一栏，就按正常规则检查。
 function isBlankOptional(control) {
   const item = control.closest('.group-item[data-optional]');
@@ -83,10 +71,6 @@ function validate(form, questions) {
     if (q.type === 'single' && q.required) {
       const options = [...form.querySelectorAll(`[name="${q.id}"]`)];
       report(options[0], options.some((option) => option.checked) ? '' : '请选择一项');
-    }
-    if (q.lineMax) {
-      const control = form.querySelector(`[name="${q.id}"]`);
-      if (!invalid.includes(control)) report(control, checkLines(control.value, q, seen));
     }
     if (q.uniqueBy) {
       for (const control of form.querySelectorAll(`[name="${q.uniqueBy}"]`)) {

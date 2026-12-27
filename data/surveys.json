@@ -127,12 +127,32 @@
         },
         {
           "id": "mentions",
-          "type": "text",
-          "max": 1000,
-          "text": "特别提名",
+          "type": "group",
+          "optional": true,
+          "title": "特别提名",
+          "note": "最多10个，可以不填。总体质量没能进入前五，但值得提起的，特别提名推理本。",
+          "itemName": "个本",
+          "addText": "再加一个本",
+          "max": 10,
+          "uniqueBy": "mentionScript",
           "column": "推理本特别提名",
-          "note": "任意个，总体质量没能进入前五，但值得提起的，特别提名推理本。每行写一个。",
-          "lineMax": 50
+          "fields": [
+            {
+              "id": "mentionScript",
+              "type": "short",
+              "required": true,
+              "max": 50,
+              "text": "剧本名"
+            },
+            {
+              "id": "mentionReason",
+              "type": "text",
+              "required": true,
+              "min": 5,
+              "max": 200,
+              "text": "理由"
+            }
+          ]
         },
         {
           "id": "comment",
