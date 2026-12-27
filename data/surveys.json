@@ -148,9 +148,9 @@
     {
       "id": "qinggan",
       "columnPrefix": "情感本",
-      "passHash": "707436f22c04de0c7ff1c29dbadb939b54b60fcac78eab7fc123d1b6ce9b11c9",
-      "passLength": 22,
-      "passHint": "柯南，撞击，于连，枪，头颅",
+      "passHash": "959eb2acf238fa9e42a4b171c2aea235907a79195dd2a015bcc27204784ed113",
+      "passLength": 16,
+      "passHint": "柯南，撞击，于连，枪，头颅，43，Le Pardon",
       "theme": "pink",
       "motif": "podium",
       "title": "2026\u200b周刊问春",
