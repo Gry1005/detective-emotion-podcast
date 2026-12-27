@@ -75,7 +75,7 @@ describe('data/surveys.json', () => {
   });
 
   it('所有调查的列加起来不超过接收脚本的上限', () => {
-    const columns = new Set(['提交时间', '调查']);
+    const columns = new Set(['提交时间', '调查', '暗号']);
     for (const s of surveys) {
       for (const q of s.questions) {
         if (q.type !== 'group') columns.add(q.column || q.text);

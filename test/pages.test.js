@@ -263,7 +263,8 @@ describe('调查页', () => {
         const body = JSON.parse(posts[0].body);
         assert.strictEqual(body.answers.调查, item.title.replace(/\u200b/g, ''));
         assert.ok(`${item.columnPrefix || ''}剧本名 5` in body.answers);
-        assert.doesNotMatch(posts[0].body, /key-?a/i);
+        // 暗号去掉标点后单独成一列，公开的调查没有这一列。
+        assert.strictEqual(body.answers.暗号, item.passHash === undefined ? undefined : 'keya');
         assert.ok(Object.values(body.answers).every(Boolean));
       });
     }
@@ -303,7 +304,7 @@ describe('调查页', () => {
           '昵称',
           ...[1, 2, 3, 4, 5].flatMap((i) => [`推理本剧本名 ${i}`, `推理本推荐理由 ${i}`]),
           ...[1, 2, 3].flatMap((i) => [`推理本金牢奖 ${i}`, `推理本金牢奖理由 ${i}`]),
-          '推理本特别提名', '推理本评论', '调查']);
+          '推理本特别提名', '推理本评论', '调查', '暗号']);
         assert.strictEqual(answers['推理本推荐理由 1'], '诡计很精彩');
         assert.strictEqual(answers['推理本金牢奖理由 1'], '逻辑说不通');
         assert.strictEqual(answers['推理本剧本名 1'], '甲本');
@@ -392,7 +393,7 @@ describe('调查页', () => {
         const { posts } = await submitQinggan();
         const { answers } = JSON.parse(posts[0].body);
         assert.deepStrictEqual(Object.keys(answers), ['昵称',
-          ...[1, 2, 3, 4, 5].flatMap((i) => [`情感本剧本名 ${i}`, `情感本推荐理由 ${i}`]), '情感本评论', '调查']);
+          ...[1, 2, 3, 4, 5].flatMap((i) => [`情感本剧本名 ${i}`, `情感本推荐理由 ${i}`]), '情感本评论', '调查', '暗号']);
         assert.strictEqual(answers['情感本剧本名 1'], '甲本');
       });
 

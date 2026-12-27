@@ -291,13 +291,13 @@ function renderGate(main, survey, onPass) {
       return;
     }
     gate.remove();
-    onPass();
+    onPass(plainPass(control.value));
     main.querySelector('form input').focus();
   });
   main.append(gate);
 }
 
-function renderSurvey(main, survey, endpoint, bars) {
+function renderSurvey(main, survey, endpoint, bars, pass) {
   const status = el('p', { className: 'status' });
   status.setAttribute('role', 'status');
   const button = el('button', { type: 'submit', textContent: '提交' });
@@ -338,6 +338,8 @@ function renderSurvey(main, survey, endpoint, bars) {
     }
     const data = new FormData(form);
     const answers = collectAnswers(survey, data);
+    // 绕过暗号页的人不知道原文，计票时可以按这一列找出假票。
+    if (pass) answers.暗号 = pass;
     button.disabled = true;
     status.textContent = '正在提交…';
     try {
@@ -388,7 +390,7 @@ async function init() {
         el('p', { textContent: survey.intro })), bars));
 
   if (survey.passHash !== undefined) {
-    renderGate(main, survey, () => renderSurvey(main, survey, endpoint, bars));
+    renderGate(main, survey, (pass) => renderSurvey(main, survey, endpoint, bars, pass));
   } else {
     renderSurvey(main, survey, endpoint, bars);
   }
