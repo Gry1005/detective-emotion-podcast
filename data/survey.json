@@ -1,0 +1,11 @@
+{
+  "title": "听众调查",
+  "intro": "一共 4 题，匿名填写，请不要写下姓名或联系方式。",
+  "endpoint": "https://script.google.com/macros/s/AKfycbx6K1l4jcbHkcQkfICXMECzRaEBBqc7jsd_zm-VjBPcxd8SUY_LnRlBxB3c8owCO4jo/exec",
+  "questions": [
+    { "id": "genre", "type": "single", "required": true, "text": "你最喜欢哪类侦探故事？", "options": ["本格推理", "社会派推理", "犯罪心理", "真实案件"] },
+    { "id": "topics", "type": "multiple", "text": "你想听我们聊哪些情感话题？（可多选）", "options": ["亲密关系", "家庭", "友情", "孤独与自我"] },
+    { "id": "length", "type": "single", "text": "你觉得一期节目多长合适？", "options": ["20 分钟以内", "20 到 40 分钟", "40 分钟以上"] },
+    { "id": "message", "type": "text", "text": "还有什么想对我们说的？" }
+  ]
+}
