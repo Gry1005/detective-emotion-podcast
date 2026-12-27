@@ -2,10 +2,13 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { createHash, webcrypto } = require('crypto');
+const { TextEncoder } = require('util');
 const { JSDOM } = require('jsdom');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 async function open(url, fetch) {
@@ -15,6 +18,9 @@ async function open(url, fetch) {
   });
   window.console.error = () => {};
   window.fetch = fetch;
+  // jsdom 没有这两个浏览器功能。
+  Object.defineProperty(window, 'crypto', { value: webcrypto });
+  window.TextEncoder = TextEncoder;
   window.HTMLCanvasElement.prototype.getContext = () => null; // 模拟浏览器没有画布
   for (const script of window.document.querySelectorAll('script[src]')) {
     window.eval(read(script.getAttribute('src')));
@@ -34,18 +40,17 @@ describe('首页', () => {
     const links = [...document.querySelectorAll('#episodes a')].map((a) => a.getAttribute('href'));
     assert.deepStrictEqual(links, ['episode.html?id=02', 'episode.html?id=01']);
     assert.strictEqual(document.querySelector('h1').textContent, '测试播客');
-    assert.ok(document.querySelector('a[href="survey.html"]'));
   });
 
-  it('调查入口显示当前调查的标题，读取失败时保留原文', async () => {
+  it('列出全部调查，读取失败时保留原有入口', async () => {
     const episodes = withEpisodes();
-    const ok = await open('index.html', async (url) => (url === 'data/survey.json' ? json({ title: '新调查' }) : episodes()));
-    assert.strictEqual(ok.document.getElementById('survey-title').textContent, '新调查');
-    const failed = await open('index.html', async (url) => {
-      if (url === 'data/survey.json') throw new Error('offline');
-      return episodes();
-    });
-    assert.notStrictEqual(failed.document.getElementById('survey-title').textContent, '');
+    const surveys = [{ id: 'a', title: '甲', theme: 'hot' }, { id: 'b', title: '乙', subtitle: '副标题', theme: 'wine' }];
+    const ok = await open('index.html', async (url) => (url === 'data/surveys.json' ? json({ surveys }) : episodes()));
+    const links = [...ok.document.querySelectorAll('#surveys a')];
+    assert.deepStrictEqual(links.map((a) => a.getAttribute('href')), ['survey.html?id=a', 'survey.html?id=b']);
+    assert.match(links[1].textContent, /乙副标题/);
+    const failed = await open('index.html', async (url) => (url === 'data/surveys.json' ? json({}, 404) : episodes()));
+    assert.strictEqual(failed.document.querySelectorAll('#surveys a[href="survey.html"]').length, 1);
   });
 
   it('没有节目时显示提示', async () => {
@@ -90,6 +95,9 @@ describe('单集页', () => {
 
 describe('调查页', () => {
   const survey = {
+    id: 'test',
+    theme: 'hot',
+    motif: 'cell',
     title: '调查',
     intro: '说明',
     endpoint: 'https://example.test/submit',
@@ -100,15 +108,22 @@ describe('调查页', () => {
     ],
   };
 
-  async function openSurvey(submit, data = survey) {
+  async function openSurvey(submit, data = survey, query = '') {
     const posts = [];
-    const window = await open('survey.html', async (url, options) => {
-      if (url === 'data/survey.json') return json(data);
+    const window = await open(`survey.html${query}`, async (url, options) => {
+      if (url === 'data/surveys.json') return json({ endpoint: data.endpoint, surveys: data.surveys || [data] });
       posts.push({ url, ...options });
       return submit();
     });
     const form = window.document.querySelector('form');
     return { document: window.document, form, posts };
+  }
+
+  async function enter(document, key) {
+    const gate = document.querySelector('.gate');
+    gate.elements.pass.value = key;
+    gate.requestSubmit();
+    await settle();
   }
 
   function fill(form) {
@@ -128,7 +143,7 @@ describe('调查页', () => {
     // 其他类型会触发 Apps Script 不支持的预检请求。
     assert.match(posts[0].headers['Content-Type'], /^text\/plain/);
     assert.deepStrictEqual(JSON.parse(posts[0].body), {
-      answers: { 单选题: '乙', 多选题: '丙、戊', 文字题: '留言' },
+      answers: { 单选题: '乙', 多选题: '丙、戊', 文字题: '留言', 调查: '调查' },
       website: '',
     });
     assert.match(document.querySelector('main').textContent, /已收到/);
@@ -212,7 +227,7 @@ describe('调查页', () => {
       await settle();
       assert.deepStrictEqual(Object.entries(JSON.parse(posts[0].body).answers), [
         ['剧本名 1', '本0'], ['理由 1', '因0'], ['剧本名 2', '本2'], ['理由 2', '因2'],
-        ['剧本名 3', ''], ['理由 3', ''], ['剧本名 4', ''], ['理由 4', ''], ['剧本名 5', ''], ['理由 5', ''],
+        ['剧本名 3', ''], ['理由 3', ''], ['剧本名 4', ''], ['理由 4', ''], ['剧本名 5', ''], ['理由 5', ''], ['调查', '调查'],
       ]);
     });
 
@@ -225,8 +240,96 @@ describe('调查页', () => {
     });
   });
 
+  describe('多个调查', () => {
+    const all = { ...JSON.parse(read('data/surveys.json')), endpoint: 'https://example.test/submit' };
+    // 真实暗号不写进测试，换成测试用的。
+    for (const s of all.surveys) if (s.passHash !== undefined) s.passHash = sha256(`${s.id}:keya`);
+
+    for (const item of all.surveys) {
+      it(`《${item.title}》可以填满并提交，列名不与其他调查混淆`, async () => {
+        const { document, posts } = await openSurvey(async () => json({ ok: true }), all, `?id=${item.id}`);
+        if (item.passHash !== undefined) await enter(document, 'key-A');
+        const form = document.querySelector('form');
+        assert.strictEqual(document.querySelector('h1').textContent, item.title);
+        assert.strictEqual(document.body.dataset.theme, item.theme);
+        for (let i = 0; i < 4; i += 1) form.querySelector('.add').click();
+        assert.strictEqual(document.querySelectorAll('.shut').length, 5);
+        form.querySelectorAll('input[type="text"], textarea').forEach((c, i) => { c.value = `测试内容第${i}条`; });
+        form.requestSubmit();
+        await settle();
+        assert.strictEqual(posts.length, 1);
+        const body = JSON.parse(posts[0].body);
+        assert.strictEqual(body.answers.调查, item.title.replace(/\u200b/g, ''));
+        assert.ok(`${item.columnPrefix || ''}剧本名 5` in body.answers);
+        assert.doesNotMatch(posts[0].body, /key-?a/i);
+        assert.ok(Object.values(body.answers).every(Boolean));
+      });
+    }
+
+    it('旧链接不带编号时打开第一个调查', async () => {
+      const { document } = await openSurvey(null, all);
+      assert.strictEqual(document.querySelector('h1').textContent, all.surveys[0].title);
+    });
+
+    it('编号不存在时提示，并给出返回链接', async () => {
+      const { document, form } = await openSurvey(null, all, '?id=none');
+      assert.strictEqual(form, null);
+      assert.match(document.querySelector('main').textContent, /没有找到这个调查/);
+      assert.ok(document.querySelector('main a[href="./#surveys"]'));
+    });
+  });
+
+  describe('暗号', () => {
+    const locked = { ...survey, passHash: sha256('test:月亮不睡觉') };
+    const text = (document) => document.querySelector('main').textContent;
+
+    it('暗号正确前不显示题目，也不发送请求', async () => {
+      const { document, posts } = await openSurvey(null, locked);
+      assert.doesNotMatch(text(document), /单选题/);
+      await enter(document, '月亮不睡觉');
+      assert.strictEqual(document.querySelector('.gate'), null);
+      assert.match(text(document), /单选题/);
+      assert.strictEqual(posts.length, 0);
+    });
+
+    it('核对时忽略空格和标点', async () => {
+      for (const pass of ['“月亮，不睡觉”', ' 月亮 不睡觉。 ']) {
+        const { document } = await openSurvey(null, locked);
+        await enter(document, pass);
+        assert.match(text(document), /单选题/, pass);
+      }
+    });
+
+    it('暗号为空或不对时提示，并可以重试', async () => {
+      const { document } = await openSurvey(null, locked);
+      for (const [pass, message] of [['  ', /请填写暗号/], ['。。。', /暗号不对/], ['月亮睡觉', /暗号不对/], ['月亮不睡觉吗', /暗号不对/]]) {
+        await enter(document, pass);
+        assert.match(document.querySelector('.gate').textContent, message, pass);
+        assert.doesNotMatch(text(document), /单选题/);
+      }
+      await enter(document, '月亮不睡觉');
+      assert.match(text(document), /单选题/);
+    });
+
+    it('连按两次只进入一次', async () => {
+      const { document } = await openSurvey(null, locked);
+      const gate = document.querySelector('.gate');
+      gate.elements.pass.value = '月亮不睡觉';
+      gate.requestSubmit();
+      gate.requestSubmit();
+      await settle();
+      assert.strictEqual(document.querySelectorAll('form').length, 1);
+    });
+
+    it('还没设置暗号的调查不开放', async () => {
+      const { document, form } = await openSurvey(null, { ...survey, passHash: '' });
+      assert.strictEqual(form, null);
+      assert.match(text(document), /还没有开放/);
+    });
+  });
+
   describe('正式问卷的输入检查', () => {
-    const real = { ...JSON.parse(read('data/survey.json')), endpoint: 'https://example.test/submit' };
+    const real = { ...JSON.parse(read('data/surveys.json')).surveys.find((s) => s.id === 'zuolao'), endpoint: 'https://example.test/submit' };
     const valid = { nickname: '小明', script: '某某本', role: '女一', reason: '全程没有我的剧情' };
 
     async function submitWith(changes) {
@@ -245,7 +348,7 @@ describe('调查页', () => {
       const { answers } = JSON.parse(posts[0].body);
       assert.deepStrictEqual(Object.entries(answers).slice(0, 4),
         [['昵称', '小明'], ['剧本名 1', '某某本'], ['角色 1', '女一'], ['理由 1', '全程没有我的剧情']]);
-      assert.strictEqual(Object.keys(answers).length, 16);
+      assert.strictEqual(Object.keys(answers).length, 17);
     });
 
     const cases = [

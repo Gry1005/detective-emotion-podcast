@@ -33,26 +33,46 @@ python -m http.server 8000
 
 ## 听众调查
 
-题目在 `data/survey.json` 中修改，`type` 可以是 `single`（单选）、`multiple`（多选）、`short`（单行文字）、`text`（多行文字）或 `group`（可重复填写的一组栏目，最多 `max` 组）。文字栏目可用 `required`、`min`、`max` 设置必填和字数，`group` 可用 `uniqueBy` 指定不能重复的栏目。答卷写入 Google 表格，不会保存在本仓库。
+题目在 `data/surveys.json` 中修改，`type` 可以是 `single`（单选）、`multiple`（多选）、`short`（单行文字）、`text`（多行文字）或 `group`（可重复填写的一组栏目，最多 `max` 组）。文字栏目可用 `required`、`min`、`max` 设置必填和字数，`group` 可用 `uniqueBy` 指定不能重复的栏目。答卷写入 Google 表格，不会保存在本仓库。
 
 首次设置：
 
 1. 新建一个 Google 表格，打开"扩展程序 → Apps Script"。
 2. 用 `apps-script/survey.gs` 的全部内容替换编辑器里的代码，保存。
 3. 点"部署 → 新建部署"，类型选"Web 应用"，"执行身份"选自己，"谁可以访问"选"任何人"，然后部署并授权。
-4. 把以 `/exec` 结尾的网址填入 `data/survey.json` 的 `endpoint`。留空时提交按钮不可用。
+4. 把以 `/exec` 结尾的网址填入 `data/surveys.json` 的 `endpoint`。留空时提交按钮不可用。
 
 题目文字就是表格的列名，修改题目文字会新增一列，旧数据不受影响。
 
 以后修改了脚本，要在"部署 → 管理部署"中编辑现有部署并选择"新版本"，网址才会保持不变。
 
-换成新调查前，先把表格里的"答卷"工作表改名存档，下一份答卷会自动建立新的工作表。
+每个调查有自己的 `id`，网址是 `survey.html?id=编号`。所有调查写进同一个工作表"答卷"，用"调查"一列区分；`columnPrefix` 加在列名前面，避免不同调查的列混在一起。标题里的 `\u200b` 是允许换行的位置，不会显示出来。
 
-当前调查每人一行。想看每个本一行，可新建工作表，在 A1 填入（列依次为昵称、剧本名、角色、理由）：
+### 暗号
+
+有 `passHash` 的调查要输入暗号才能进入，留空表示还没开放。更换暗号时运行下面的命令，把结果填进 `passHash`，不要把暗号原文写进仓库：
 
 ```
-=LET(d, VSTACK('答卷'!B2:E, HSTACK('答卷'!B2:B, '答卷'!F2:H), HSTACK('答卷'!B2:B, '答卷'!I2:K), HSTACK('答卷'!B2:B, '答卷'!L2:N), HSTACK('答卷'!B2:B, '答卷'!O2:Q)), FILTER(d, INDEX(d,,2)<>""))
+node tools/pass-hash.js tuili "暗号"
 ```
+
+暗号由网页核对，只能挡住普通访客，懂技术的人可以绕过。
+
+### 统计
+
+新建工作表，在 A1 填入公式。Best10 排行（第 1 名 5 分，第 5 名 1 分；情感本把 `推理本剧本名` 换成 `情感本剧本名`）：
+
+```
+=ARRAYFORMULA(LET(c, LAMBDA(k, FILTER('答卷'!2:1000, '答卷'!1:1="推理本剧本名 "&k)), n, VSTACK(c(1), c(2), c(3), c(4), c(5)), p, 5-INT((SEQUENCE(ROWS(n))-1)/(ROWS(n)/5)), QUERY(HSTACK(TO_TEXT(n), p), "select Col1, sum(Col2), count(Col2) where Col1 <> '' group by Col1 order by sum(Col2) desc label Col1 '剧本', sum(Col2) '总分', count(Col2) '票数'", 0)))
+```
+
+坐牢调查展开成每个本一行（昵称、剧本名、角色、理由）：
+
+```
+=LET(c, LAMBDA(t, FILTER('答卷'!2:1000, '答卷'!1:1=t)), g, LAMBDA(k, HSTACK(c("昵称"), c("剧本名 "&k), c("角色 "&k), c("理由 "&k))), d, VSTACK(g(1), g(2), g(3), g(4), g(5)), FILTER(d, INDEX(d,,2)<>""))
+```
+
+同一个本写法不同会被分开计算，统计前先在表格里统一剧本名。
 
 ## 测试
 

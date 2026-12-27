@@ -6,7 +6,7 @@
 
   const FACE = new Path2D('M8 150C16 134 17 120 12 106C-4 88-8 60 2 38C12 14 34 3 54 5C72 7 80 20 80 36C80 44 78 47 79 52C82 60 90 67 93 73C94 77 88 78 85 79C84 82 88 84 88 87C88 89 84 90 83 91C85 92 87 94 86 97C85 100 81 100 82 104C85 110 81 118 72 118C64 118 57 117 54 122C52 132 58 142 66 150Z');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const COLD = [230, 232, 255];
+  const COLD = [255, 224, 230];
   const HOT = [255, 90, 31];
   let dots = [];
   let width = 0;

@@ -50,12 +50,45 @@ describe('data/episodes.json', () => {
   });
 });
 
-describe('data/survey.json', () => {
-  const survey = readJson('data/survey.json');
+const { endpoint, surveys } = readJson('data/surveys.json');
 
-  it('标题和接收地址正确', () => {
-    assert.ok(isText(survey.title));
-    assert.match(survey.endpoint, /^(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)?$/);
+describe('data/surveys.json', () => {
+  it('接收地址正确', () => {
+    assert.match(endpoint, /^(https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec)?$/);
+  });
+
+  it('编号和列名前缀不重复', () => {
+    assert.ok(surveys.length > 0);
+    assertUnique(surveys.map((s) => s.id), '调查编号');
+    assertUnique(surveys.map((s) => s.columnPrefix || ''), '列名前缀');
+    for (const s of surveys) assert.match(s.id, /^[a-z0-9-]+$/);
+  });
+
+  it('暗号只以摘要形式保存', () => {
+    for (const s of surveys) {
+      if (s.passHash !== undefined) assert.match(s.passHash, /^([0-9a-f]{64})?$/, s.title);
+      for (const name of Object.keys(s)) assert.doesNotMatch(name, /^(pass|password|key|secret|暗号)$/i);
+    }
+  });
+
+  it('所有调查的列加起来不超过接收脚本的上限', () => {
+    const columns = new Set(['提交时间', '调查']);
+    for (const s of surveys) {
+      for (const q of s.questions) {
+        if (q.type !== 'group') columns.add(q.text);
+        else for (let i = 1; i <= q.max; i += 1) for (const field of q.fields) columns.add(`${s.columnPrefix || ''}${field.text} ${i}`);
+      }
+    }
+    // 表格里可能还留有最初 4 道示例题的列。
+    assert.ok(columns.size + 4 <= 60, `共 ${columns.size} 列`);
+  });
+});
+
+for (const survey of surveys) describe(`调查：${survey.title}`, () => {
+  it('标题、说明和样式有效', () => {
+    assert.ok(isText(survey.title) && isText(survey.intro));
+    assert.ok(['hot', 'wine', 'pink'].includes(survey.theme));
+    assert.ok(['cell', 'podium'].includes(survey.motif));
   });
 
   it('题目编号和题目文字不重复', () => {

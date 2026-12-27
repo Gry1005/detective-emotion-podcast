@@ -1,0 +1,140 @@
+{
+  "endpoint": "https://script.google.com/macros/s/AKfycbx6K1l4jcbHkcQkfICXMECzRaEBBqc7jsd_zm-VjBPcxd8SUY_LnRlBxB3c8owCO4jo/exec",
+  "surveys": [
+    {
+      "id": "zuolao",
+      "theme": "hot",
+      "motif": "cell",
+      "title": "你今年玩过\u200b最坐牢的\u200b情感本",
+      "intro": "最多写 5 个本，2026 年玩过的都算。昵称随便起，请不要填写真实姓名或联系方式。",
+      "questions": [
+        {
+          "id": "nickname",
+          "type": "short",
+          "required": true,
+          "max": 20,
+          "text": "昵称"
+        },
+        {
+          "id": "scripts",
+          "type": "group",
+          "itemName": "个本",
+          "max": 5,
+          "uniqueBy": "script",
+          "fields": [
+            {
+              "id": "script",
+              "type": "short",
+              "required": true,
+              "max": 50,
+              "text": "剧本名"
+            },
+            {
+              "id": "role",
+              "type": "short",
+              "required": true,
+              "max": 30,
+              "text": "角色"
+            },
+            {
+              "id": "reason",
+              "type": "text",
+              "required": true,
+              "min": 5,
+              "max": 500,
+              "text": "理由"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tuili",
+      "columnPrefix": "推理本",
+      "passHash": "8c497ec795b9718ab27f3b5d7a115b0b34ef0c9a8961eebba62aa642e03820b1",
+      "theme": "wine",
+      "motif": "podium",
+      "title": "2026\u200b这个推理本\u200b真厉害",
+      "subtitle": "Boston地区推理本Best10",
+      "intro": "按喜欢程度从第 1 名写起，最多 5 个。推荐理由请不要剧透，昵称随便起，不要填写真实姓名或联系方式。",
+      "questions": [
+        {
+          "id": "nickname",
+          "type": "short",
+          "required": true,
+          "max": 20,
+          "text": "昵称"
+        },
+        {
+          "id": "ranking",
+          "type": "group",
+          "itemName": "名",
+          "addText": "再加一个本",
+          "max": 5,
+          "uniqueBy": "script",
+          "fields": [
+            {
+              "id": "script",
+              "type": "short",
+              "required": true,
+              "max": 50,
+              "text": "剧本名"
+            },
+            {
+              "id": "reason",
+              "type": "text",
+              "required": true,
+              "min": 5,
+              "max": 500,
+              "text": "推荐理由"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qinggan",
+      "columnPrefix": "情感本",
+      "passHash": "707436f22c04de0c7ff1c29dbadb939b54b60fcac78eab7fc123d1b6ce9b11c9",
+      "theme": "pink",
+      "motif": "podium",
+      "title": "2026\u200b周刊问春",
+      "subtitle": "Boston地区情感本Best10",
+      "intro": "按喜欢程度从第 1 名写起，最多 5 个。推荐理由请不要剧透，昵称随便起，不要填写真实姓名或联系方式。",
+      "questions": [
+        {
+          "id": "nickname",
+          "type": "short",
+          "required": true,
+          "max": 20,
+          "text": "昵称"
+        },
+        {
+          "id": "ranking",
+          "type": "group",
+          "itemName": "名",
+          "addText": "再加一个本",
+          "max": 5,
+          "uniqueBy": "script",
+          "fields": [
+            {
+              "id": "script",
+              "type": "short",
+              "required": true,
+              "max": 50,
+              "text": "剧本名"
+            },
+            {
+              "id": "reason",
+              "type": "text",
+              "required": true,
+              "min": 5,
+              "max": 500,
+              "text": "推荐理由"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

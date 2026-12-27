@@ -45,14 +45,22 @@ function renderEpisode(main, episodes, show) {
       ...(ep.notes || []).map((text) => el('p', { textContent: text }))));
 }
 
-// 首页的调查入口显示当前调查的标题；读取失败时保留网页里原有的文字。
-async function showSurveyTitle() {
-  const target = document.getElementById('survey-title');
-  if (!target) return;
+// 首页的调查入口；读取失败时保留网页里原有的链接。
+async function showSurveys() {
+  const box = document.getElementById('surveys');
+  if (!box) return;
   try {
-    const res = await fetch('data/survey.json');
-    const { title } = await res.json();
-    if (title) target.textContent = title;
+    const res = await fetch('data/surveys.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { surveys } = await res.json();
+    box.replaceChildren(...surveys.map((survey) => {
+      const link = el('a', { className: 'callout', href: `survey.html?id=${encodeURIComponent(survey.id)}` },
+        el('strong', { textContent: survey.title }),
+        el('span', { className: 'subtitle', textContent: survey.subtitle || '听众调查' }),
+        el('span', { className: 'go', textContent: survey.passHash !== undefined ? '凭暗号投票' : '说说你的' }));
+      link.dataset.theme = survey.theme;
+      return link;
+    }));
   } catch (err) {
     console.error(err);
   }
@@ -82,4 +90,4 @@ async function init() {
 }
 
 init();
-showSurveyTitle();
+showSurveys();

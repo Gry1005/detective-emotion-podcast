@@ -1,11 +1,11 @@
-// 题目和接收地址都在 data/survey.json 中，换调查时不需要改这个文件。
+// 题目和接收地址都在 data/surveys.json 中，换调查时不需要改这个文件。
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 }
 
-const definitions = new WeakMap(); // 输入框 -> 它在 survey.json 中的定义
+const definitions = new WeakMap(); // 输入框 -> 它在 surveys.json 中的定义
 let errorCount = 0;
 
 // 文字输入框和它的错误提示。type 为 text 时是多行。
@@ -82,7 +82,7 @@ function hint(field) {
 // 可重复填写的一组栏目，例如"剧本名 + 角色 + 理由"，最多 q.max 组。
 function renderGroup(q, bars) {
   const items = el('div');
-  const add = el('button', { type: 'button', className: 'secondary add', textContent: `再加一${q.itemName}` });
+  const add = el('button', { type: 'button', className: 'secondary add', textContent: q.addText || `再加一${q.itemName}` });
 
   function refresh() {
     [...items.children].forEach((item, i) => {
@@ -114,26 +114,27 @@ function renderGroup(q, bars) {
     const item = addItem();
     if (item) item.querySelector('input, textarea').focus();
   });
-  // 每填一组，页首就落下一根栏杆。
+  // 每填一组，页首就多一根柱子：坐牢调查是栏杆，排名调查是领奖台。
   bars.replaceChildren(...Array.from({ length: q.max }, () => el('i')));
   addItem();
   return el('div', {}, items, add);
 }
 
 // 返回 { 列名: 答案 }。没填的组也会列出，这样表格的列始终齐全、顺序固定。
-function collectAnswers(questions, data) {
+function collectAnswers(survey, data) {
   const answers = {};
-  for (const q of questions) {
+  for (const q of survey.questions) {
     if (q.type !== 'group') {
       answers[q.text] = data.getAll(q.id).map((value) => value.trim()).join('、');
       continue;
     }
     for (let i = 0; i < q.max; i += 1) {
       for (const field of q.fields) {
-        answers[`${field.text} ${i + 1}`] = (data.getAll(field.id)[i] || '').trim();
+        answers[`${survey.columnPrefix || ''}${field.text} ${i + 1}`] = (data.getAll(field.id)[i] || '').trim();
       }
     }
   }
+  answers.调查 = survey.title.replace(/\u200b/g, '');
   return answers;
 }
 
@@ -155,35 +156,77 @@ function renderQuestion(q, bars) {
     errorSlot(options[0]));
 }
 
-async function init() {
-  const main = document.getElementById('survey');
-  let survey;
-  try {
-    const res = await fetch('data/survey.json');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    survey = await res.json();
-  } catch (err) {
-    console.error(err);
-    main.append(el('p', { className: 'notice', textContent: '调查加载失败，请刷新页面重试。' }));
+async function send(endpoint, body) {
+  // Apps Script 不支持跨域预检请求，所以用 text/plain 发送 JSON。
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const result = await res.json();
+  if (!result.ok) throw new Error(result.error);
+}
+
+// 核对暗号时忽略空格、标点和大小写。
+async function hashPass(id, text) {
+  const plain = text.replace(/[\p{P}\p{S}\s]/gu, '').toLowerCase();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${id}:${plain}`));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// 需要暗号的调查先显示这一步。网页里只有暗号的摘要，没有原文。
+// 这只能挡住普通访客，懂技术的人可以绕过，所以不要用它保护机密内容。
+function renderGate(main, survey, onPass) {
+  if (!survey.passHash) {
+    main.append(el('p', { className: 'notice', textContent: '这个调查还没有开放。' }));
     return;
   }
+  const field = { id: 'pass', type: 'short', required: true, max: 100, text: '暗号' };
+  const [control, slot] = textControl(field);
+  const gate = el('form', { className: 'gate', noValidate: true },
+    el('label', { className: 'question single-field' },
+      el('span', { className: 'question-text', textContent: '暗号' }),
+      el('span', { className: 'field' }, control, slot)),
+    el('div', { className: 'actions' }, el('button', { type: 'submit', textContent: '进入调查' })));
+  control.addEventListener('input', () => showError(control, ''));
+  gate.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    let message = '';
+    if (!control.value.trim()) {
+      message = '请填写暗号';
+    } else {
+      try {
+        if (await hashPass(survey.id, control.value) !== survey.passHash) message = '暗号不对，请检查后再试';
+      } catch (err) {
+        console.error(err);
+        message = '无法核对暗号，请换一个浏览器再试';
+      }
+    }
+    if (!gate.isConnected) return; // 连按两次时，第一次已经进入
+    if (message) {
+      showError(control, message);
+      control.focus();
+      return;
+    }
+    gate.remove();
+    onPass();
+    main.querySelector('form input').focus();
+  });
+  main.append(gate);
+}
 
+function renderSurvey(main, survey, endpoint, bars) {
   const status = el('p', { className: 'status' });
   status.setAttribute('role', 'status');
   const button = el('button', { type: 'submit', textContent: '提交' });
   // 真人看不到这个字段；被填写时，接收端会当作机器人忽略。
   const trap = el('input', { name: 'website', tabIndex: -1, autocomplete: 'off', hidden: true });
-  const bars = el('div', { className: 'cell' });
-  bars.setAttribute('aria-hidden', 'true');
   const form = el('form', { noValidate: true }, ...survey.questions.map((q) => renderQuestion(q, bars)), trap,
     el('div', { className: 'actions' }, button), status);
-  document.title = `${survey.title} | 侦探与情感播客`;
-  main.append(
-    el('header', { className: 'survey-head' },
-      el('div', {}, el('h1', { textContent: survey.title }), el('p', { textContent: survey.intro })), bars),
-    form);
+  main.append(form);
 
-  if (!survey.endpoint) {
+  if (!endpoint) {
     button.disabled = true;
     status.textContent = '调查尚未开放提交。';
     return;
@@ -209,19 +252,11 @@ async function init() {
       return;
     }
     const data = new FormData(form);
-    const answers = collectAnswers(survey.questions, data);
+    const answers = collectAnswers(survey, data);
     button.disabled = true;
     status.textContent = '正在提交…';
     try {
-      // Apps Script 不支持跨域预检请求，所以用 text/plain 发送 JSON。
-      const res = await fetch(survey.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ answers, website: data.get('website') }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const result = await res.json();
-      if (!result.ok) throw new Error(result.error);
+      await send(endpoint, { answers, website: data.get('website') });
       const thanks = el('p', { className: 'thanks', tabIndex: -1, textContent: '已收到，谢谢你的回答！' });
       form.replaceWith(thanks);
       thanks.focus();
@@ -231,6 +266,47 @@ async function init() {
       status.textContent = '提交失败，你的回答还在，请稍后再试。';
     }
   });
+}
+
+async function init() {
+  const main = document.getElementById('survey');
+  let endpoint;
+  let survey;
+  try {
+    const res = await fetch('data/surveys.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    endpoint = data.endpoint;
+    // 不带 id 的旧链接打开第一个调查。
+    const id = new URLSearchParams(location.search).get('id');
+    survey = id === null ? data.surveys[0] : data.surveys.find((item) => item.id === id);
+  } catch (err) {
+    console.error(err);
+    main.append(el('p', { className: 'notice', textContent: '调查加载失败，请刷新页面重试。' }));
+    return;
+  }
+
+  if (!survey) {
+    main.append(el('p', { className: 'notice' }, '没有找到这个调查。',
+      el('a', { href: './#surveys', textContent: '查看全部调查' })));
+    return;
+  }
+  document.body.dataset.theme = survey.theme;
+
+  document.title = `${survey.title} | 侦探与情感播客`;
+  const bars = el('div', { className: survey.motif });
+  bars.setAttribute('aria-hidden', 'true');
+  main.append(
+    el('header', { className: 'survey-head' },
+      el('div', {}, el('h1', { textContent: survey.title }),
+        ...(survey.subtitle ? [el('p', { className: 'subtitle', textContent: survey.subtitle })] : []),
+        el('p', { textContent: survey.intro })), bars));
+
+  if (survey.passHash !== undefined) {
+    renderGate(main, survey, () => renderSurvey(main, survey, endpoint, bars));
+  } else {
+    renderSurvey(main, survey, endpoint, bars);
+  }
 }
 
 init();
