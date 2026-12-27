@@ -371,6 +371,65 @@ describe('调查页', () => {
       }
     });
 
+    describe('情感本评审', () => {
+      async function submitQinggan(changes = {}, adds = 0) {
+        const page = await openSurvey(async () => json({ ok: true }), all, '?id=qinggan');
+        await enter(page.document, 'key-A');
+        const form = page.document.querySelector('form');
+        for (let i = 0; i < adds; i += 1) form.querySelector('.add').click();
+        const values = { nickname: ['花花'], script: ['甲本', '乙本', '丙本', '丁本', '戊本'], remark: [], comment: [], ...changes };
+        for (const [name, list] of Object.entries(values)) {
+          form.querySelectorAll(`[name="${name}"]`).forEach((c, i) => { c.value = list[i] || ''; });
+        }
+        form.requestSubmit();
+        await settle();
+        return { ...page, form };
+      }
+
+      it('评论都不填也能提交，每一栏写入正确的列', async () => {
+        const { posts } = await submitQinggan();
+        const { answers } = JSON.parse(posts[0].body);
+        assert.deepStrictEqual(Object.keys(answers), ['昵称',
+          ...[1, 2, 3, 4, 5].flatMap((i) => [`情感本剧本名 ${i}`, `情感本推荐理由 ${i}`]), '情感本评论', '调查']);
+        assert.strictEqual(answers['情感本剧本名 1'], '甲本');
+      });
+
+      it('最多填 5 个，按顺序保存名次和评论', async () => {
+        const { posts, form } = await submitQinggan({ remark: ['哭了', '', '好'], comment: ['新年快乐'] }, 9);
+        assert.strictEqual(form.querySelectorAll('[name="script"]').length, 5);
+        const { answers } = JSON.parse(posts[0].body);
+        assert.strictEqual(answers['情感本剧本名 5'], '戊本');
+        assert.strictEqual(answers['情感本推荐理由 1'], '哭了');
+        assert.strictEqual(answers['情感本推荐理由 2'], '');
+        assert.strictEqual(answers['情感本推荐理由 3'], '好');
+        assert.strictEqual(answers.情感本评论, '新年快乐');
+      });
+
+      for (const [label, name, values, message] of [
+        ['昵称漏填', 'nickname', [' '], /请填写昵称/],
+        ['剧本名漏填', 'script', [''], /请填写剧本名/],
+        ['剧本名只有符号', 'script', ['！！'], /不能只有符号或表情/],
+        ['剧本名太长', 'script', ['字'.repeat(51)], /最多 50 个字/],
+        ['单个评论太长', 'remark', ['字'.repeat(501)], /最多 500 个字/],
+        ['单个评论含手机号', 'remark', ['13800138000'], /手机号或邮箱/],
+        ['总评论太长', 'comment', ['字'.repeat(2001)], /最多 2000 个字/],
+        ['总评论含邮箱', 'comment', ['a@example.com'], /手机号或邮箱/],
+      ]) {
+        it(`${label}时提示并阻止提交`, async () => {
+          const { posts, document, form } = await submitQinggan({ [name]: values });
+          assert.strictEqual(posts.length, 0);
+          assert.strictEqual(document.activeElement.name, name);
+          assert.match(form.textContent, message);
+        });
+      }
+
+      it('同一个本不能写两次', async () => {
+        const { posts, form } = await submitQinggan({ script: ['甲本', '《甲本》'] }, 1);
+        assert.strictEqual(posts.length, 0);
+        assert.match(form.textContent, /已经写过了/);
+      });
+    });
+
     it('旧链接不带编号时打开第一个调查', async () => {
       const { document } = await openSurvey(null, all);
       assert.strictEqual(document.querySelector('h1').textContent, all.surveys[0].title);

@@ -151,18 +151,21 @@
       "motif": "podium",
       "title": "2026\u200b周刊问春",
       "subtitle": "Boston地区情感本Best10",
-      "intro": "按喜欢程度从第 1 名写起，最多 5 个。推荐理由请不要剧透，昵称随便起，不要填写真实姓名或联系方式。",
+      "intro": "亲爱的朋友，\n您好！您已被选为“2026周刊问春”Boston地区情感本年度Best10评奖评审。",
       "questions": [
         {
           "id": "nickname",
           "type": "short",
           "required": true,
           "max": 20,
-          "text": "昵称"
+          "text": "昵称",
+          "note": "您希望使用的花名，用于颁奖最后的cast致谢。"
         },
         {
-          "id": "ranking",
+          "id": "top",
           "type": "group",
+          "title": "年度Top5情感本",
+          "note": "1到5个，您认为的年度top5情感本，排名分先后。（第一名5分，第二名4分...第五名1分）",
           "itemName": "名",
           "addText": "再加一个本",
           "max": 5,
@@ -176,16 +179,24 @@
               "text": "剧本名"
             },
             {
-              "id": "reason",
+              "id": "remark",
               "type": "text",
-              "required": true,
-              "min": 5,
               "max": 500,
-              "text": "推荐理由"
+              "text": "评论",
+              "column": "推荐理由"
             }
           ]
+        },
+        {
+          "id": "comment",
+          "type": "text",
+          "max": 2000,
+          "text": "总评论",
+          "column": "情感本评论",
+          "note": "可以附上，您的任何针对本或情感或anything的评论。"
         }
-      ]
+      ],
+      "closing": "祝您假期愉快，新年快乐！"
     }
   ]
 }
